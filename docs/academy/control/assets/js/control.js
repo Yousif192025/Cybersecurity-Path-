@@ -28,7 +28,13 @@ function showMessage(title, message) {
 
   section.append(heading, paragraph);
   root.append(section);
+  revealControlShell();
   root.setAttribute("aria-busy", "false");
+}
+
+function revealControlShell() {
+  document.querySelector(".loading-message")?.setAttribute("hidden", "");
+  document.querySelector(".control-shell")?.removeAttribute("hidden");
 }
 
 function redirectToLogin() {
@@ -95,6 +101,7 @@ async function startControlCenter() {
     }
 
     await module.init({ supabase, root, role });
+    revealControlShell();
     root.setAttribute("aria-busy", "false");
   } catch (error) {
     console.error("Control center initialization failed:", error);
