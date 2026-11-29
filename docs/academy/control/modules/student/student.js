@@ -56,11 +56,43 @@ async function loadProfile(supabase, userId) {
   return data || null;
 }
 async function loadEnrollments(supabase, userId) {
-  const { data, error } = await supabase.from("enrollments")
+  const { data, error } = await supabase
+    .from("enrollments")
     .select("course_id, completion_status")
     .eq("user_id", userId);
+
   if (error) throw error;
-  return Array.isArray(data) ? data : [];
+  const rows = Array.isArray(data) ? data : [];
+
+  const courseIds = [...new Set(
+    rows.map(item => item.course_id)
+      .filter(id => id !== null && id !== undefined && String(id).trim() !== "")
+  )];
+
+  if (!courseIds.length) {
+    return rows.map(item => ({ ...item, courses: null }));
+  }
+
+  const { data: courses, error: coursesError } = await supabase
+    .from("courses")
+    .select("course_id, title")
+    .in("course_id", courseIds);
+
+  console.log('CyberPath course lookup:', { requested: courseIds.length, returned: courses?.length ?? 0, error: coursesError?.message ?? null });
+
+  if (coursesError) {
+    console.error("Student course titles load failed:", coursesError);
+    return rows.map(item => ({ ...item, courses: null }));
+  }
+
+  const coursesById = new Map(
+    (courses || []).map(course => [String(course.course_id), course])
+  );
+
+  return rows.map(item => ({
+    ...item,
+    courses: coursesById.get(String(item.course_id)) || null,
+  }));
 }
 function ensureStylesheet() {
   if (document.querySelector("link[data-cp-student-dashboard-css]")) return;
@@ -150,12 +182,12 @@ function renderEnrollments(root, enrollments, enrollmentError) {
     const list = el("div", "enrollment-list");
     enrollments.forEach((item, index) => {
       const row = el("article", "enrollment-row");
-      row.append(el("strong", "", `التسجيل ${index + 1}`));
+      row.append(el("strong", "", valueOr(item.courses?.title, item.course_id ? "مقرر غير متاح للعرض" : "تسجيل بدون مقرر مرتبط")));
       row.append(el("span", "tag", statusLabel(item.completion_status)));
       list.append(row);
     });
     section.append(list);
-    section.append(el("p", "subhead", "لا يتضمن مصدر التسجيل المتاح اسم المقرر؛ لذلك نعرض حالة التسجيل دون تخمين أسماء الدورات."));
+    section.append(el("p", "subhead", "تعرض القائمة المقررات المرتبطة بتسجيلات حسابك وحالة كل تسجيل."));
   }
   const header = view.querySelector(".view-header");
   if (header) header.after(section);
