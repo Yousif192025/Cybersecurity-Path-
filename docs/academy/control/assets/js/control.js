@@ -1,4 +1,4 @@
-﻿import { supabase } from "../../../account/client.js";
+import { supabase } from "../../../account/client.js";
 
 const LOGIN_URL = "/academy/account/login.html";
 
@@ -71,6 +71,11 @@ async function startControlCenter() {
         "لم نتمكن من تحديد دور صالح لهذا الحساب. سجّل الخروج ثم حاول الدخول مجدداً."
       );
       return;
+    }
+
+    if (role === "student") {
+      document.querySelector(".control-sidebar")?.setAttribute("hidden", "");
+      document.querySelector(".control-layout")?.classList.add("student-layout");
     }
 
     const loadModule = ROLE_MODULES[role];
