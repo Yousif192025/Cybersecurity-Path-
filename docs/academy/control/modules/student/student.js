@@ -6,6 +6,9 @@ const PROFILE_FIELDS = [
   ["phone", "رقم الهاتف"],
   ["track", "المسار التخصصي"],
   ["student_type", "نوع المتعلم"],
+  ["group_name", "المجموعة"],
+  ["study_mode", "نمط الدراسة"],
+  ["semester", "الفصل الدراسي"],
 ];
 const STATUS_LABELS = {
   not_started: "لم يبدأ",
@@ -39,6 +42,9 @@ function humanize(value) {
     grc: "الحوكمة والمخاطر والامتثال",
     general: "عام",
     skill_dev: "تطوير المهارات",
+    self_paced: "تعلم ذاتي",
+    structured: "تعلم منتظم",
+    mixed: "تعلم مدمج",
     career: "تطوير مهني",
     academic: "تعلم أكاديمي",
   };
@@ -48,10 +54,61 @@ function statusLabel(status) {
   const key = String(status || "").toLowerCase();
   return STATUS_LABELS[key] || humanize(status);
 }
+function deriveProfileState(profile, profileError) {
+  if (profileError) {
+    return {
+      statusLabel: "تعذر تحميل الملف الأكاديمي",
+      learnerLabel: "نوع المتعلم غير متاح",
+    };
+  }
+
+  const name = profile?.full_name;
+  const typeRaw = profile?.student_type;
+  const trackRaw = profile?.track;
+  const hasCore = Boolean(name || typeRaw || trackRaw);
+
+  if (!profile || !hasCore) {
+    return {
+      statusLabel: "الملف قيد التجهيز",
+      learnerLabel: "نوع المتعلم غير محدد",
+    };
+  }
+
+  if (!typeRaw || !String(typeRaw).trim()) {
+    return {
+      statusLabel: "نوع المتعلم غير محدد",
+      learnerLabel: "نوع المتعلم غير محدد",
+    };
+  }
+
+  const typeKey = String(typeRaw).trim().toLowerCase();
+  let learnerLabel;
+
+  if (typeKey === "skill_dev" || typeKey === "self_paced") {
+    learnerLabel = "تعلم ذاتي";
+  } else if (typeKey === "academic" || typeKey === "structured") {
+    learnerLabel = "تعلم منتظم";
+  } else {
+    learnerLabel = humanize(typeRaw);
+  }
+
+  const complete = PROFILE_FIELDS.every(([key]) =>
+    profile?.[key] !== null &&
+    profile?.[key] !== undefined &&
+    String(profile[key]).trim() !== ""
+  );
+
+  return {
+    statusLabel: complete ? "الملف الأكاديمي مكتمل" : "الملف قيد الاستكمال",
+    learnerLabel,
+  };
+}
+
 async function loadProfile(supabase, userId) {
   const { data, error } = await supabase.from("user_profile")
     .select("full_name, phone, track, student_type")
-    .eq("user_id", userId).maybeSingle();
+    .eq("user_id", userId)
+    .maybeSingle();
   if (error) throw error;
   return data || null;
 }
@@ -104,7 +161,7 @@ function setText(root, selector, value) {
   const node = root.querySelector(selector);
   if (node) node.textContent = value;
 }
-function updateIdentity(root, profile, user) {
+function updateIdentity(root, profile, user, profileState) {
   const name = profile?.full_name || user.user_metadata?.full_name || user.user_metadata?.name || "الطالب";
   const initial = [...name.trim()][0] || "ط";
   const sideUser = root.querySelector(".side-user");
@@ -123,25 +180,36 @@ function updateIdentity(root, profile, user) {
     const small = topProfile.querySelector("small");
     if (avatar) avatar.textContent = initial;
     if (strong) strong.textContent = name;
-    if (small) small.textContent = "حساب طالب";
+    if (small) small.textContent = profileState.learnerLabel;
   }
   return name;
 }
-function renderProfile(root, profile, user, profileError) {
+function renderProfile(root, profile, user, profileError, profileState) {
   const view = root.querySelector('[data-view-panel="profile"]');
   if (!view) return;
   const old = view.querySelector("[data-cp-profile-data]");
   if (old) old.remove();
+
   const section = el("section", "card");
   section.dataset.cpProfileData = "1";
   section.append(el("h2", "", "بيانات حسابك الأكاديمي"));
+  section.append(el("p", "profile-state-badge", profileState.statusLabel));
+  section.append(el("p", "profile-state-badge", profileState.learnerLabel));
+
   if (profileError) {
     section.append(el("p", "", "تعذر تحميل بيانات الملف الأكاديمي حالياً."));
   } else {
     const grid = el("div", "profile-grid");
-    const rows = PROFILE_FIELDS.map(([key, label]) => [
-      label, key === "track" || key === "student_type" ? humanize(profile?.[key]) : valueOr(profile?.[key])
-    ]);
+    const rows = PROFILE_FIELDS.map(([key, label]) => {
+      const raw = profile?.[key];
+      let value = valueOr(raw);
+      if (key === "student_type") value = profileState.learnerLabel;
+      else if ((key === "track" || key === "study_mode") && value !== "غير مسجل") {
+        value = humanize(raw);
+      }
+      return [label, value];
+    });
+
     rows.push(["البريد الإلكتروني", valueOr(user.email)]);
     rows.forEach(([label, value]) => {
       const item = el("div", "profile-item");
@@ -150,6 +218,7 @@ function renderProfile(root, profile, user, profileError) {
     });
     section.append(grid);
   }
+
   const disclaimer = el("p", "subhead", "تعرض هذه البيانات ما هو محفوظ في ملفك الأكاديمي. لا تتوفر هنا وظيفة تعديل البيانات.");
   section.append(disclaimer);
   const anchor = view.querySelector(".view-header");
@@ -245,7 +314,9 @@ function addProgressBar(parent, percentage, label) {
   track.append(fill);
   wrapper.append(track);
   parent.append(wrapper);
-}function updateOverview(root, profile, enrollments, profileError, enrollmentError) {
+}
+
+function updateOverview(root, profile, profileState, enrollments, profileError, enrollmentError) {
   const stats = root.querySelectorAll(".stat-card");
   if (stats[0]) {
     const value = stats[0].querySelector(".stat-value");
@@ -265,7 +336,7 @@ function addProgressBar(parent, percentage, label) {
     const status = healthRows[0].querySelector(".health-status");
     const small = healthRows[0].querySelector("small");
     if (status) status.textContent = "متصل";
-    if (small) small.textContent = profileError ? "تعذر تحميل الملف الأكاديمي" : profile ? "تم تحميل الملف الأكاديمي" : "لا يوجد ملف أكاديمي مسجل";
+    if (small) small.textContent = profileState.statusLabel;
   }
   if (healthRows[1]) {
     const status = healthRows[1].querySelector(".health-status");
@@ -324,10 +395,11 @@ export async function init({ supabase, root, role }) {
   const shell = await response.text();
   root.innerHTML = shell;
 
-  const displayName = updateIdentity(root, profile, user);
+  const profileState = deriveProfileState(profile, profileError);
+  updateIdentity(root, profile, user, profileState);
   setText(root, "#crumb-title", "نظرة عامة");
-  updateOverview(root, profile, enrollments, profileError, enrollmentError);
-  renderProfile(root, profile, user, profileError);
+  updateOverview(root, profile, profileState, enrollments, profileError, enrollmentError);
+  renderProfile(root, profile, user, profileError, profileState);
   renderEnrollments(root, enrollments, enrollmentError);
   bindStudentDashboard();
   wireLogout(supabase, root);
