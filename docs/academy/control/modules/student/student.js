@@ -106,7 +106,7 @@ function deriveProfileState(profile, profileError) {
 
 async function loadProfile(supabase, userId) {
   const { data, error } = await supabase.from("user_profile")
-    .select("full_name, phone, track, student_type")
+    .select("full_name, phone, track, student_type, group_name, study_mode, semester")
     .eq("user_id", userId)
     .maybeSingle();
   if (error) throw error;
