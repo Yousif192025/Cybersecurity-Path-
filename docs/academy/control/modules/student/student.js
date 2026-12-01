@@ -58,7 +58,7 @@ async function loadProfile(supabase, userId) {
 async function loadEnrollments(supabase, userId) {
   const { data, error } = await supabase
     .from("enrollments")
-    .select("course_id, completion_status")
+    .select("course_id, completion_status, completion_percentage")
     .eq("user_id", userId);
 
   if (error) throw error;
@@ -77,8 +77,6 @@ async function loadEnrollments(supabase, userId) {
     .from("courses")
     .select("course_id, title")
     .in("course_id", courseIds);
-
-  console.log('CyberPath course lookup:', { requested: courseIds.length, returned: courses?.length ?? 0, error: coursesError?.message ?? null });
 
   if (coursesError) {
     console.error("Student course titles load failed:", coursesError);
@@ -163,37 +161,91 @@ function renderEnrollments(root, enrollments, enrollmentError) {
   if (!view) return;
   const old = view.querySelector("[data-cp-enrollments]");
   if (old) old.remove();
+
   const section = el("section", "card");
   section.dataset.cpEnrollments = "1";
   section.append(el("h2", "", "تسجيلاتك في الأكاديمية"));
+
   if (enrollmentError) {
     section.append(el("p", "", "تعذر تحميل تسجيلاتك حالياً. حدّث الصفحة للمحاولة مرة أخرى."));
   } else if (!enrollments.length) {
     section.append(el("p", "", "لا توجد تسجيلات مرتبطة بحسابك حتى الآن."));
   } else {
-    const summary = el("div", "course-meta");
+    const getProgress = item => {
+      const raw = item.completion_percentage;
+      if (raw === null || raw === undefined || String(raw).trim() === "") return null;
+      const number = Number(raw);
+      return Number.isFinite(number) ? Math.max(0, Math.min(100, number)) : null;
+    };
+
     const counts = new Map();
     enrollments.forEach(item => {
       const label = statusLabel(item.completion_status);
       counts.set(label, (counts.get(label) || 0) + 1);
     });
+
+    const summary = el("div", "course-meta");
     counts.forEach((count, label) => summary.append(el("span", "tag", `${label}: ${count}`)));
     section.append(summary);
+
+    const progressValues = enrollments.map(getProgress).filter(value => value !== null);
+    if (progressValues.length) {
+      const average = Math.round(progressValues.reduce((sum, value) => sum + value, 0) / progressValues.length);
+      const overall = document.createElement("div");
+      overall.className = "cp-progress-summary";
+      overall.append(el("strong", "", `متوسط الإنجاز: ${average}%`));
+      addProgressBar(overall, average, "متوسط إنجاز التسجيلات التي تتوفر لها نسبة");
+      overall.append(el("p", "subhead", `احتُسب المتوسط من ${progressValues.length} من أصل ${enrollments.length} تسجيلات.`));
+      section.append(overall);
+    } else {
+      section.append(el("p", "subhead", "لا تتوفر نسب إنجاز محفوظة لهذه التسجيلات حتى الآن."));
+    }
+
     const list = el("div", "enrollment-list");
-    enrollments.forEach((item, index) => {
+    enrollments.forEach(item => {
       const row = el("article", "enrollment-row");
       row.append(el("strong", "", valueOr(item.courses?.title, item.course_id ? "مقرر غير متاح للعرض" : "تسجيل بدون مقرر مرتبط")));
       row.append(el("span", "tag", statusLabel(item.completion_status)));
+
+      const percentage = getProgress(item);
+      if (percentage === null) {
+        row.append(el("span", "subhead", "نسبة الإنجاز غير متاحة"));
+      } else {
+        addProgressBar(row, percentage, `الإنجاز: ${percentage}%`);
+      }
       list.append(row);
     });
+
     section.append(list);
-    section.append(el("p", "subhead", "تعرض القائمة المقررات المرتبطة بتسجيلات حسابك وحالة كل تسجيل."));
+    section.append(el("p", "subhead", "تعرض القائمة المقررات المرتبطة بحسابك وحالة التسجيل ونسبة الإنجاز المحفوظة."));
   }
+
   const header = view.querySelector(".view-header");
   if (header) header.after(section);
   else view.prepend(section);
 }
-function updateOverview(root, profile, enrollments, profileError, enrollmentError) {
+
+function addProgressBar(parent, percentage, label) {
+  const wrapper = document.createElement("div");
+  wrapper.className = "cp-progress-bar";
+  const text = document.createElement("span");
+  text.textContent = label;
+  wrapper.append(text);
+
+  const track = document.createElement("div");
+  track.setAttribute("role", "progressbar");
+  track.setAttribute("aria-label", label);
+  track.setAttribute("aria-valuemin", "0");
+  track.setAttribute("aria-valuemax", "100");
+  track.setAttribute("aria-valuenow", String(percentage));
+  track.style.cssText = "height:8px;background:#e8edf3;border-radius:8px;overflow:hidden;margin-top:6px;";
+
+  const fill = document.createElement("div");
+  fill.style.cssText = `height:100%;width:${percentage}%;background:#25836d;border-radius:8px;transition:width .25s ease;`;
+  track.append(fill);
+  wrapper.append(track);
+  parent.append(wrapper);
+}function updateOverview(root, profile, enrollments, profileError, enrollmentError) {
   const stats = root.querySelectorAll(".stat-card");
   if (stats[0]) {
     const value = stats[0].querySelector(".stat-value");
@@ -267,7 +319,7 @@ export async function init({ supabase, root, role }) {
   ensureStylesheet();
   document.body.classList.add("cp-student-dashboard-active");
   const bodyUrl = new URL("./dashboard.body.html", import.meta.url);
-  const response = await fetch(bodyUrl);
+  const response = await fetch(bodyUrl, { cache: "no-store" });
   if (!response.ok) throw new Error("Failed to load student dashboard shell.");
   const shell = await response.text();
   root.innerHTML = shell;
