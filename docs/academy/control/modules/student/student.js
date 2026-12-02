@@ -1,4 +1,5 @@
 import { bindStudentDashboard } from "./dashboard.behavior.js";
+import { bindStudentNotifications } from "./notifications.js";
 
 const CSS_HREF = "/academy/control/modules/student/dashboard.css";
 const PROFILE_FIELDS = [
@@ -402,6 +403,7 @@ export async function init({ supabase, root, role }) {
   renderProfile(root, profile, user, profileError, profileState);
   renderEnrollments(root, enrollments, enrollmentError);
   bindStudentDashboard();
+  await bindStudentNotifications({ supabase, root, userId: user.id });
   wireLogout(supabase, root);
   root.dataset.cpStudentMounted = "1";
 }
