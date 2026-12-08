@@ -371,15 +371,16 @@
 
   <div style="max-width:1000px;margin:0 auto;padding:0 18px 60px;">
 
-    <div class="fe-alert danger">
-      <span class="icon">🛡️</span>
-      <div><strong>هذا مختبر تعليمي افتراضي.</strong> جميع البيانات والنتائج محاكاة ثابتة، ولا يتم تنفيذ أوامر حقيقية أو الوصول إلى جهاز الطالب.</div>
+    <div class="fe-alert warn">
+      <span class="icon">🧪</span>
+      <div>
+        <strong>مرحلة اختبار مبدئي مؤقتة (قبل تفعيل OTP):</strong> هذا الربط مخصص للاختبار التشغيلي الأولي في بيئة معزولة ولا يُعد اعتمادًا نهائيًا لاختبار رسمي مغلق. كما أن هذا مختبر تعليمي افتراضي بأوامر محاكاة دون تنفيذ أوامر حقيقية على جهاز الطالب.
+      </div>
     </div>
 
-    <!-- بوابة التحقق من الهوية وتنشيط بدء الاختبار -->
     <section class="gate-card" id="identityGate">
       <h2>التحقق من بيانات الطالب قبل بدء الاختبار</h2>
-      <p style="margin:0;color:#718096;font-size:.9rem;">أدخل رقم الهوية للتحقق من سجلك وعرض الاسم والمجموعة؛ وبعد ظهور بياناتك سيتم تنشيط زر <strong>بدء الاختبار</strong>.</p>
+      <p style="margin:0;color:#718096;font-size:.9rem;">أدخل رقم الهوية للتحقق من سجلك وعرض الاسم والمجموعة؛ يُفعَّل زر <strong>بدء الاختبار</strong> فقط عند عدم وجود نتيجة نهائية سابقة مقفلة.</p>
 
       <div class="gate-row">
         <input
@@ -405,13 +406,12 @@
           <span class="meta-val" id="previewGroupName">—</span>
         </div>
         <div>
-          <span class="meta-lbl">حالة رصد الدرجة</span>
-          <span class="meta-val" id="previewSyncStatus">جاهز للرصد في قاعدة البيانات</span>
+          <span class="meta-lbl">حالة الاختبار</span>
+          <span class="meta-val" id="previewSyncStatus">—</span>
         </div>
       </div>
     </section>
 
-    <!-- مساحة الاختبار المفعّلة بعد الضغط على بدء الاختبار -->
     <div id="examWorkspace">
       <div class="fe-alert info" id="activeStudentBanner">
         <span class="icon">👤</span>
@@ -445,8 +445,8 @@
         <div id="stationsResults"></div>
         <div id="dbSaveNotice" class="fe-alert success" style="display:none;"></div>
         <div class="results-actions">
-          <button class="fe-btn primary" id="retryBtn">🔄 إعادة الاختبار</button>
-          <button class="fe-btn ghost" onclick="window.print()">🖨️ طباعة النتيجة</button>
+          <button type="button" class="fe-btn primary" id="retryBtn" style="display:none;" disabled>🔄 إعادة الاختبار</button>
+          <button type="button" class="fe-btn ghost" onclick="window.print()">🖨️ طباعة النتيجة</button>
           <a class="fe-btn ghost" href="https://cyberpath.vercel.app/courses/coursesnms/DOS/index.html" style="text-decoration:none;display:inline-flex;align-items:center">🏠 الرئيسية</a>
         </div>
       </section>
@@ -478,19 +478,17 @@
   "use strict";
 
   /* ============================================================
-     إعدادات Supabase والاختبار
+     إعدادات الاختبار المؤقتة (مرحلة اختبار مبدئي قبل OTP)
      ============================================================ */
   var SUPABASE_URL = "YOUR_SUPABASE_URL";
   var SUPABASE_ANON_KEY = "YOUR_SUPABASE_ANON_KEY";
   var EXAM_CODE = "WIN-LAB-01";
+  var ALLOW_LOCAL_RETRY = false; // ممنوع افتراضيًا ما لم يُسمح به صراحةً
 
   var sbClient = (window.supabase && SUPABASE_URL.indexOf("http") === 0)
     ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
     : null;
 
-  /* ============================================================
-     بيانات المحطات (10 محطات — 100 درجة)
-     ============================================================ */
   var STATIONS = [
     {
       id: 1,
@@ -762,9 +760,6 @@
     }
   ];
 
-  /* ============================================================
-     الحالة
-     ============================================================ */
   var state = {
     verifiedStudent: null,
     examStarted: false,
@@ -775,9 +770,6 @@
     stationScores: {}
   };
 
-  /* ============================================================
-     مراجع DOM
-     ============================================================ */
   var nationalIdInput = document.getElementById("nationalIdInput");
   var verifyStudentBtn = document.getElementById("verifyStudentBtn");
   var startExamBtn = document.getElementById("startExamBtn");
@@ -798,6 +790,7 @@
   var progressLabel = document.getElementById("progressLabel");
   var resultsBox = document.getElementById("resultsBox");
   var dbSaveNotice = document.getElementById("dbSaveNotice");
+  var retryBtn = document.getElementById("retryBtn");
 
   function esc(s) {
     return String(s)
@@ -812,9 +805,6 @@
     gateStatusMsg.style.display = "flex";
   }
 
-  /* ============================================================
-     التحقق برقم الهوية وتنشيط زر بدء الاختبار
-     ============================================================ */
   async function handleVerifyStudent() {
     var nid = (nationalIdInput.value || "").trim();
     startExamBtn.disabled = true;
@@ -847,22 +837,29 @@
       }
 
       var student = res.data[0];
+      var completed = !!student.already_completed;
+
       state.verifiedStudent = {
         national_id: nid,
         full_name: student.full_name,
         group_name: student.group_name || "غير محدد",
-        already_completed: !!student.already_completed
+        already_completed: completed
       };
 
       previewFullName.textContent = state.verifiedStudent.full_name;
       previewGroupName.textContent = state.verifiedStudent.group_name;
-      previewSyncStatus.textContent = state.verifiedStudent.already_completed
-        ? "سبق رصد نتيجة نهائية (يمكن إعادة المحاولة أو التحديث)"
-        : "جاهز لبدء الاختبار ورصد الدرجة";
-      studentPreview.style.display = "grid";
 
-      startExamBtn.disabled = false;
-      showGateMsg("success", "تم التحقق من بيانات الطالب بنجاح. اضغط على «بدء الاختبار» للانتقال إلى المحطات.");
+      if (completed) {
+        previewSyncStatus.textContent = "مكتمل ومقفل (already_completed = true)";
+        startExamBtn.disabled = true;
+        showGateMsg("warn", "تم تسجيل نتيجة نهائية سابقة لهذا الطالب؛ زر «بدء الاختبار» مغلق ولا يُسمح بإعادة الأداء إلا بعد فتحها من قاعدة البيانات.");
+      } else {
+        previewSyncStatus.textContent = "جاهز للبدء (اختبار مبدئي مؤقت)";
+        startExamBtn.disabled = false;
+        showGateMsg("success", "تم التحقق من بيانات الطالب. اضغط على «بدء الاختبار» للانتقال إلى المحطات.");
+      }
+
+      studentPreview.style.display = "grid";
     } catch (err) {
       showGateMsg("danger", "حدث خطأ أثناء التحقق: " + (err && err.message ? err.message : "تعذّر الاتصال"));
     } finally {
@@ -872,7 +869,7 @@
   }
 
   function handleStartExam() {
-    if (!state.verifiedStudent) {
+    if (!state.verifiedStudent || state.verifiedStudent.already_completed) {
       startExamBtn.disabled = true;
       return;
     }
@@ -901,9 +898,6 @@
     });
   }
 
-  /* ============================================================
-     بناء أزرار المحطات
-     ============================================================ */
   function buildStationsBar() {
     if (!stationsBar) return;
     stationsBar.innerHTML = "";
@@ -922,9 +916,6 @@
     });
   }
 
-  /* ============================================================
-     بناء محتوى محطة
-     ============================================================ */
   function renderStation(st, idx) {
     var card = document.createElement("div");
     card.className = "station-box";
@@ -1093,9 +1084,6 @@
     return card;
   }
 
-  /* ============================================================
-     تسليم محطة ورصد درجتها في قاعدة البيانات
-     ============================================================ */
   async function submitStation(st) {
     var earned = 0;
     var total = 0;
@@ -1177,9 +1165,6 @@
     renderAll();
   }
 
-  /* ============================================================
-     رسم كامل
-     ============================================================ */
   function renderAll() {
     if (!state.examStarted) return;
     buildStationsBar();
@@ -1202,9 +1187,6 @@
     }
   }
 
-  /* ============================================================
-     صفحة النتائج النهائية ورصدها في قاعدة البيانات
-     ============================================================ */
   async function showResults() {
     var totalEarned = 0;
     var totalPts = 0;
@@ -1301,6 +1283,8 @@
           p_wrong_tasks: wrongCount
         });
         if (saveRes.error) throw saveRes.error;
+        state.verifiedStudent.already_completed = true;
+        startExamBtn.disabled = true;
         dbSaveNotice.className = "fe-alert success";
         dbSaveNotice.innerHTML = '<span class="icon">✅</span><div>تم رصد درجتك النهائية في جدول <code>exam_final_results</code> للطالب <strong>' + esc(state.verifiedStudent.full_name) + '</strong> (' + esc(state.verifiedStudent.group_name) + ').</div>';
         dbSaveNotice.style.display = "flex";
@@ -1311,16 +1295,21 @@
       }
     }
 
+    if (ALLOW_LOCAL_RETRY && retryBtn) {
+      retryBtn.style.display = "inline-block";
+      retryBtn.disabled = false;
+    } else if (retryBtn) {
+      retryBtn.style.display = "none";
+      retryBtn.disabled = true;
+    }
+
     resultsBox.classList.add("active");
     try { resultsBox.scrollIntoView({ behavior: "smooth" }); } catch (e) { resultsBox.scrollIntoView(); }
   }
 
-  /* ============================================================
-     إعادة الاختبار
-     ============================================================ */
-  var retryBtn = document.getElementById("retryBtn");
   if (retryBtn) {
     retryBtn.addEventListener("click", function () {
+      if (!ALLOW_LOCAL_RETRY) return;
       if (!window.confirm("هل تريد إعادة الاختبار من البداية؟ سيتم مسح جميع الإجابات.")) return;
       state.current = 0;
       state.answers = {};
@@ -1334,9 +1323,6 @@
     });
   }
 
-  /* ============================================================
-     قائمة الجوال + الوضع الليلي
-     ============================================================ */
   (function () {
     var navToggle = document.getElementById("navToggle");
     var navLinks = document.getElementById("navLinks");
@@ -1366,6 +1352,3 @@
 
 </body>
 </html>
-```[cite: 31]
-
-هل تفضلون إضافة قفل يمنع إعادة أداء الاختبار بعد تسجيل نتيجة نهائية (`already_completed = true`)، أم السماح للطالب بإعادة المحاولة وتحديث درجته؟
