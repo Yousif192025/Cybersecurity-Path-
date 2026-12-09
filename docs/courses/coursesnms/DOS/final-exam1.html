@@ -376,10 +376,10 @@
       <div><strong>هذا مختبر تعليمي افتراضي.</strong> جميع البيانات والنتائج محاكاة ثابتة، ولا يتم تنفيذ أوامر حقيقية أو الوصول إلى جهاز الطالب.</div>
     </div>
 
-    <!-- بوابة الدخول: رمز الاختبار الموحّد + الرقم الجامعي -->
+    <!-- بوابة الدخول: رمز الاختبار الموحّد + رقم الهوية -->
     <section class="gate-card" id="identityGate">
       <h2>الدخول إلى الاختبار</h2>
-      <p style="margin:0;color:#718096;font-size:.9rem;">أدخل <strong>رمز الاختبار</strong> المعلن في القاعة و<strong>رقمك الجامعي</strong>؛ وبعد ظهور اسمك ومجموعتك سيتم تنشيط زر <strong>بدء الاختبار</strong>.</p>
+      <p style="margin:0;color:#718096;font-size:.9rem;">أدخل <strong>رمز الاختبار</strong> المعلن في القاعة و<strong>رقم هويتك</strong>؛ وبعد ظهور اسمك ومجموعتك سيتم تنشيط زر <strong>بدء الاختبار</strong>.</p>
 
       <div class="gate-row">
         <input
@@ -395,12 +395,13 @@
         >
         <input
           type="text"
-          id="studentNumberInput"
+          id="nationalIdInput"
           class="gate-input"
-          placeholder="الرقم الجامعي"
+          placeholder="رقم الهوية"
           autocomplete="off"
+          inputmode="numeric"
           spellcheck="false"
-          maxlength="32"
+          maxlength="11"
           dir="ltr"
         >
         <button type="button" class="fe-btn primary" id="verifyStudentBtn">🔍 التحقق</button>
@@ -430,7 +431,7 @@
       <div class="fe-alert info" id="activeStudentBanner">
         <span class="icon">👤</span>
         <div>
-          الطالب: <strong id="bannerStudentName">—</strong> · المجموعة: <strong id="bannerGroupName">—</strong>
+          الطالب: <strong id="bannerStudentName">—</strong> · المجموعة: <strong id="bannerGroupName">—</strong> · رقم الهوية: <code id="bannerNationalId">—</code>
         </div>
       </div>
 
@@ -785,6 +786,9 @@
      ============================================================ */
   var state = {
     verifiedStudent: null,
+    pending: null,
+    credentials: null,
+    submitState: "idle",
     examStarted: false,
     current: 0,
     answers: {},
@@ -797,7 +801,7 @@
      مراجع DOM
      ============================================================ */
   var examCodeInput = document.getElementById("examCodeInput");
-  var studentNumberInput = document.getElementById("studentNumberInput");
+  var nationalIdInput = document.getElementById("nationalIdInput");
   var verifyStudentBtn = document.getElementById("verifyStudentBtn");
   var startExamBtn = document.getElementById("startExamBtn");
   var gateStatusMsg = document.getElementById("gateStatusMsg");
@@ -809,6 +813,7 @@
   var examWorkspace = document.getElementById("examWorkspace");
   var bannerStudentName = document.getElementById("bannerStudentName");
   var bannerGroupName = document.getElementById("bannerGroupName");
+  var bannerNationalId = document.getElementById("bannerNationalId");
 
   var stationsBar = document.getElementById("stationsBar");
   var stationsContainer = document.getElementById("stationsContainer");
@@ -833,7 +838,7 @@
   }
 
   /* ============================================================
-     التحقق بالرمز الموحّد والرقم الجامعي وتنشيط زر بدء الاختبار
+     التحقق بالرمز الموحّد ورقم الهوية وتنشيط زر بدء الاختبار
      ============================================================ */
   function normalizeInput(s) {
     return String(s || "")
@@ -843,6 +848,8 @@
   }
 
   function resetVerification() {
+    if (state.examStarted) return;
+    state.pending = null;
     startExamBtn.disabled = true;
     studentPreview.style.display = "none";
     state.verifiedStudent = null;
@@ -850,11 +857,15 @@
 
   async function handleVerifyStudent() {
     var code = normalizeInput(examCodeInput.value);
-    var sn = normalizeInput(studentNumberInput.value);
+    var nid = normalizeInput(nationalIdInput.value);
     resetVerification();
 
-    if (!code || !sn) {
-      showGateMsg("warn", "الرجاء إدخال رمز الاختبار والرقم الجامعي.");
+    if (!code || !nid) {
+      showGateMsg("warn", "الرجاء إدخال رمز الاختبار ورقم الهوية.");
+      return;
+    }
+    if (!/^[0-9]{9,11}$/.test(nid)) {
+      showGateMsg("warn", "رقم الهوية يجب أن يكون أرقامًا فقط.");
       return;
     }
     if (!sbClient) {
@@ -869,7 +880,7 @@
       var res = await sbClient.rpc("verify_exam_session", {
         p_code: code,
         p_exam_key: EXAM_KEY,
-        p_student_number: sn
+        p_national_id: nid
       });
       if (res.error) throw res.error;
 
@@ -878,7 +889,7 @@
         if (row && row.out_status === "locked") {
           showGateMsg("danger", "تم إيقاف التحقق مؤقتًا. راجع المراقب.");
         } else {
-          showGateMsg("danger", "تعذّر التحقق. تأكد من رمز الاختبار والرقم الجامعي، أو راجع المراقب.");
+          showGateMsg("danger", "تعذّر التحقق. تأكد من رمز الاختبار ورقم الهوية، أو راجع المراقب.");
         }
         return;
       }
@@ -889,6 +900,7 @@
         already_submitted: !!row.out_already_submitted
       };
 
+      state.pending = { code: code, national_id: nid };
       previewFullName.textContent = state.verifiedStudent.full_name;
       previewGroupName.textContent = state.verifiedStudent.group_name;
       studentPreview.style.display = "grid";
@@ -915,9 +927,12 @@
       startExamBtn.disabled = true;
       return;
     }
+    if (!state.pending) { startExamBtn.disabled = true; return; }
+    state.credentials = state.pending;
     state.examStarted = true;
     bannerStudentName.textContent = state.verifiedStudent.full_name;
     bannerGroupName.textContent = state.verifiedStudent.group_name;
+    bannerNationalId.textContent = state.credentials.national_id;
     examWorkspace.classList.add("active");
     renderAll();
     try { examWorkspace.scrollIntoView({ behavior: "smooth" }); } catch (e) { examWorkspace.scrollIntoView(); }
@@ -925,7 +940,7 @@
 
   if (verifyStudentBtn) verifyStudentBtn.addEventListener("click", handleVerifyStudent);
   if (startExamBtn) startExamBtn.addEventListener("click", handleStartExam);
-  [examCodeInput, studentNumberInput].forEach(function (inp) {
+  [examCodeInput, nationalIdInput].forEach(function (inp) {
     if (!inp) return;
     inp.addEventListener("input", resetVerification);
     inp.addEventListener("keydown", function (e) {
@@ -1222,6 +1237,74 @@
   }
 
   /* ============================================================
+     تسليم النتيجة تلقائيًا (تسليم للمراجعة؛ الدرجة الرسمية يعتمدها المراقب)
+     ============================================================ */
+  function showSaveNotice(type, icon, html) {
+    dbSaveNotice.className = "fe-alert " + type;
+    dbSaveNotice.innerHTML = '<span class="icon">' + icon + '</span><div>' + html + '</div>';
+    dbSaveNotice.style.display = "flex";
+  }
+
+  async function submitFinalResult() {
+    if (!state.finalSummary || !state.credentials) return;
+    if (!sbClient) {
+      state.submitState = "failed";
+      showSaveNotice("danger", "⚠️", "تعذّر حفظ التسليم تلقائيًا. <strong>أبقِ الشاشة ظاهرة وأرِها للمراقب.</strong>");
+      return;
+    }
+    state.submitState = "sending";
+    showSaveNotice("info", "⏳", "جاري حفظ تسليمك...");
+
+    var fs = state.finalSummary;
+    try {
+      var res = await sbClient.rpc("submit_exam_session_result", {
+        p_code: state.credentials.code,
+        p_exam_key: EXAM_KEY,
+        p_national_id: state.credentials.national_id,
+        p_score: fs.score,
+        p_max_score: fs.max,
+        p_payload: {
+          client_version: "final-exam1-v2",
+          percentage: fs.pct,
+          grade: fs.grade,
+          correct_tasks: fs.correct,
+          wrong_tasks: fs.wrong,
+          stations: fs.stations,
+          answers: state.answers,
+          hints_used: state.hintsUsed
+        }
+      });
+      if (res.error) throw res.error;
+
+      var row = res.data && res.data[0];
+      var status = row ? row.out_status : "invalid";
+      if (status === "ok") {
+        state.submitState = "saved";
+        showSaveNotice("success", "✅", "<strong>تم حفظ تسليمك.</strong> أبقِ هذه الشاشة ظاهرة وأرِها للمراقب ليعتمد درجتك الرسمية.");
+      } else if (status === "already_submitted") {
+        state.submitState = "saved";
+        showSaveNotice("info", "📋", "سبق حفظ تسليمك. أرِ الشاشة للمراقب.");
+      } else {
+        state.submitState = "failed";
+        showSaveNotice("danger", "⚠️", "تعذّر حفظ التسليم تلقائيًا (انتهت صلاحية الرمز أو تعذّر التحقق). <strong>أبقِ الشاشة ظاهرة وأرِها للمراقب.</strong>");
+      }
+    } catch (err) {
+      state.submitState = "failed";
+      showSaveNotice("danger", "⚠️",
+        'تعذّر الاتصال أثناء حفظ التسليم. <button type="button" class="fe-btn primary" id="retrySubmitBtn" style="margin-inline-start:8px">إعادة محاولة الحفظ</button>');
+      var rb = document.getElementById("retrySubmitBtn");
+      if (rb) rb.addEventListener("click", function () { submitFinalResult(); });
+    }
+  }
+
+  window.addEventListener("beforeunload", function (e) {
+    if (state.examStarted && state.submitState !== "saved") {
+      e.preventDefault();
+      e.returnValue = "";
+    }
+  });
+
+  /* ============================================================
      صفحة النتائج النهائية ورصدها في قاعدة البيانات
      ============================================================ */
   async function showResults() {
@@ -1284,6 +1367,7 @@
     var studentMetaLine = state.verifiedStudent
       ? "<p><strong>الطالب:</strong> " + esc(state.verifiedStudent.full_name) +
         " · <strong>المجموعة:</strong> " + esc(state.verifiedStudent.group_name) +
+        (state.credentials ? " · <strong>رقم الهوية:</strong> <code>" + esc(state.credentials.national_id) + "</code>" : "") +
         "</p>"
       : "";
 
@@ -1307,9 +1391,16 @@
     });
     document.getElementById("stationsResults").innerHTML = resultsHtml;
 
-    dbSaveNotice.className = "fe-alert info";
-    dbSaveNotice.innerHTML = '<span class="icon">📋</span><div>انتهى الاختبار. <strong>أبقِ هذه الشاشة ظاهرة وأرِها للمراقب</strong> ليعتمد درجتك ويسجّلها. لا تُحفظ النتيجة تلقائيًا من هذه الصفحة.</div>';
-    dbSaveNotice.style.display = "flex";
+    state.finalSummary = {
+      score: Number(totalEarned.toFixed(2)),
+      max: totalPts,
+      pct: pct,
+      grade: grade,
+      correct: correctCount,
+      wrong: wrongCount,
+      stations: details.map(function (d) { return { id: d.id, earned: d.earned, total: d.total }; })
+    };
+    if (state.submitState === "idle") { submitFinalResult(); }
 
     resultsBox.classList.add("active");
     try { resultsBox.scrollIntoView({ behavior: "smooth" }); } catch (e) { resultsBox.scrollIntoView(); }
