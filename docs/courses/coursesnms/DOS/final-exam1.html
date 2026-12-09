@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
@@ -6,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>الاختبار الختامي: مختبر التقييم والتحليل الأمني لنظام Windows | أساسيات أوامر Windows CMD للأمن السيبراني</title>
 
-<meta name="description" content="الاختبار الختامي التفاعلي لمقرر أساسيات أوامر Windows CMD للأمن السيبراني — مختبر تحليل أمني افتراضي (WIN-LAB-01) بعشر محطات.">
+<meta name="description" content="الاختبار الختامي التفاعلي لمقرر أساسيات أوامر Windows CMD للأمن السيبراني — مختبر تحليل أمني افتراضي (WIN-LAB-01) بعشر محطات وتقييم نهائي من 100 درجة.">
 <meta name="theme-color" content="#0b1220">
 
 <link rel="stylesheet" href="assets/css/course.css">
@@ -84,8 +83,10 @@
   body.dark-mode .term-wrap { background: #040814; border-color: #1c2d4a; }
   body.dark-mode .feedback-box { background: #0f1b30; border-color: #26405f; color: #cbd5e1; }
   body.dark-mode .feedback-box.ok { background: #052e16; border-color: #27ae60; color: #86efac; }
+  body.dark-mode .feedback-box.bad { background: #3a0a0a; border-color: #e74c3c; color: #fca5a5; }
   body.dark-mode .results-box { background: #152540; border-color: #26405f; color: #cbd5e1; }
   body.dark-mode .results-box h2 { color: #22d3ee; }
+  body.dark-mode .result-row { background: #0f1b30; border-color: #26405f; }
   body.dark-mode .results-summary { background: #0f1b30; border-color: #26405f; }
   body.dark-mode .refs-list li { color: #94a3b8; }
   body.dark-mode .refs-list a { color: #22d3ee; }
@@ -121,7 +122,7 @@
   .student-preview {
     margin-top: 16px; padding: 14px 16px; border-radius: 12px;
     background: #f8fafc; border: 1px solid #cbd5e1;
-    display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px;
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px;
   }
   .student-preview .meta-lbl { font-size: .78rem; color: #718096; display: block; }
   .student-preview .meta-val { font-size: 1rem; font-weight: 800; color: #1a237e; }
@@ -223,6 +224,8 @@
   .task .task-opt.selected {
     border-color: #1a237e; background: #e8eaf6; color: #1a237e; font-weight: 700;
   }
+  .task .task-opt.correct { border-color: #27ae60; background: #e8f8ee; color: #186a3b; }
+  .task .task-opt.wrong { border-color: #e74c3c; background: #fdedec; color: #78281f; }
   .task .task-opt .key {
     width: 22px; height: 22px; display: grid; place-items: center;
     background: #e2e8f0; border-radius: 5px;
@@ -230,6 +233,8 @@
     font-weight: 700; color: #4a5568; flex-shrink: 0;
   }
   .task .task-opt.selected .key { background: #1a237e; color: #fff; }
+  .task .task-opt.correct .key { background: #27ae60; color: #fff; }
+  .task .task-opt.wrong .key { background: #e74c3c; color: #fff; }
   .task input[type="text"] {
     width: 100%; padding: 9px 12px; border: 1.5px solid #cbd5e1;
     border-radius: 8px; font-family: inherit; font-size: .9rem;
@@ -253,6 +258,8 @@
   .fe-btn.success-btn { background: linear-gradient(135deg,#15803d,#22c55e); color: #fff; }
   .fe-btn.ghost { background: transparent; color: #4a5568; border: 1px solid #cbd5e1; }
   .fe-btn.ghost:hover { border-color: #3498db; color: #1a237e; }
+  .fe-btn.hint { background: transparent; color: #f39c12; border: 1px solid rgba(243,156,18,.4); }
+  .fe-btn.hint:hover { background: rgba(243,156,18,.1); }
   .fe-btn:disabled { opacity: .5; cursor: not-allowed; }
 
   .feedback-box {
@@ -262,6 +269,8 @@
   }
   .feedback-box.show { display: block; }
   .feedback-box.ok { border-color: #27ae60; background: #e8f8ee; color: #186a3b; }
+  .feedback-box.bad { border-color: #e74c3c; background: #fdedec; color: #78281f; }
+  .feedback-box .fb-title { font-weight: 800; margin-bottom: 4px; }
 
   .results-box {
     display: none; background: #fff; border: 1px solid #e2e8f0;
@@ -270,12 +279,35 @@
   }
   .results-box.active { display: block; }
   .results-box h2 { text-align: center; color: #1a237e; margin: 0 0 6px; font-size: 1.5rem; }
-  .results-box .results-sub { text-align: center; color: #718096; font-size: .9rem; margin-bottom: 18px; }
+  .results-box .results-sub { text-align: center; color: #718096; font-size: .9rem; margin-bottom: 22px; }
+  .final-score-wrap { text-align: center; margin-bottom: 22px; }
+  .final-score-num { font-family: var(--fe-font-mono); font-size: 3.5rem; font-weight: 800; color: #1a237e; line-height: 1; }
+  .final-score-pct { font-family: var(--fe-font-mono); font-size: 1.2rem; color: #4a5568; margin-top: 4px; }
+  .grade-badge {
+    display: inline-block; margin-top: 10px; padding: 6px 20px;
+    border-radius: 999px; font-size: .9rem; font-weight: 800; color: #fff;
+  }
+  .grade-excellent { background: #27ae60; }
+  .grade-vgood { background: #0891b2; }
+  .grade-good { background: #d97706; }
+  .grade-pass { background: #718096; }
+  .grade-fail { background: #e74c3c; }
+  .result-row {
+    background: #f8fafc; border: 1px solid #e2e8f0;
+    border-radius: 10px; padding: 10px 14px; margin-bottom: 8px;
+    display: flex; justify-content: space-between; align-items: center;
+    gap: 10px; flex-wrap: wrap; font-size: .88rem;
+  }
+  .result-row .num { font-family: var(--fe-font-mono); font-weight: 700; color: #1a237e; }
+  .result-row .lbl { flex: 1; }
+  .result-row .score-ok { color: #27ae60; font-weight: 700; }
+  .result-row .score-bad { color: #e74c3c; font-weight: 700; }
   .results-summary {
     background: #f8fafc; border: 1px solid #e2e8f0;
     border-radius: 10px; padding: 14px 18px; margin: 14px 0;
-    font-size: .95rem;
   }
+  .results-summary p { margin: 4px 0; font-size: .9rem; }
+  .results-summary strong { color: #1a237e; }
   .results-actions {
     display: flex; gap: 10px; flex-wrap: wrap;
     justify-content: center; margin-top: 20px;
@@ -297,6 +329,8 @@
   @media (max-width: 720px) {
     .term-body { font-size: .76rem; }
     .station-box { padding: 16px; }
+    .result-row { font-size: .82rem; }
+    .final-score-num { font-size: 2.8rem; }
     .unit-nav a { min-width: 100%; }
   }
 
@@ -317,7 +351,7 @@
     <ul class="nav-links" id="navLinks">
       <li><a href="https://cyberpath.vercel.app/courses/coursesnms/DOS/index.html">الرئيسية</a></li>
       <li><a href="https://cyberpath.vercel.app/courses/coursesnms/DOS/units/unit1.html">الوحدات</a></li>
-      <li><a href="https://cyberpath.vercel.app/courses/coursesnms/DOS/final-exam1.html" class="active">الاختبار النهائي</a></li>
+      <li><a href="https://cyberpath.vercel.app/courses/coursesnms/DOS/final-exam.html" class="active">الاختبار النهائي</a></li>
       <li><a href="https://cyberpath.vercel.app/courses/coursesnms/DOS/final-project.html">المشروع</a></li>
       <li><a href="https://cyberpath.vercel.app/courses/coursesnms/DOS/references.html">المراجع</a></li>
       <li><button class="theme-btn" id="themeToggle" aria-label="تبديل الوضع الليلي">🌙 الوضع الليلي</button></li>
@@ -342,20 +376,34 @@
       <div><strong>هذا مختبر تعليمي افتراضي.</strong> جميع البيانات والنتائج محاكاة ثابتة، ولا يتم تنفيذ أوامر حقيقية أو الوصول إلى جهاز الطالب.</div>
     </div>
 
-    <section class="gate-card" id="examCodeGate">
-      <h2>التحقق من رمز الاختبار</h2>
-      <p style="margin:0;color:#718096;font-size:.9rem;">أدخل رمز الاختبار للتحقق من بياناتك وتفعيل زر بدء الاختبار.</p>
+    <!-- بوابة الدخول: رمز الاختبار الموحّد + الرقم الجامعي -->
+    <section class="gate-card" id="identityGate">
+      <h2>الدخول إلى الاختبار</h2>
+      <p style="margin:0;color:#718096;font-size:.9rem;">أدخل <strong>رمز الاختبار</strong> المعلن في القاعة و<strong>رقمك الجامعي</strong>؛ وبعد ظهور اسمك ومجموعتك سيتم تنشيط زر <strong>بدء الاختبار</strong>.</p>
 
       <div class="gate-row">
         <input
           type="text"
           id="examCodeInput"
           class="gate-input"
-          placeholder="أدخل رمز الاختبار"
-          aria-label="رمز الاختبار"
+          placeholder="رمز الاختبار (XXXX-XXXX-XXXX)"
           autocomplete="off"
+          autocapitalize="characters"
+          spellcheck="false"
+          maxlength="32"
+          dir="ltr"
         >
-        <button type="button" class="fe-btn primary" id="verifyCodeBtn">🔍 التحقق من الرمز</button>
+        <input
+          type="text"
+          id="studentNumberInput"
+          class="gate-input"
+          placeholder="الرقم الجامعي"
+          autocomplete="off"
+          spellcheck="false"
+          maxlength="32"
+          dir="ltr"
+        >
+        <button type="button" class="fe-btn primary" id="verifyStudentBtn">🔍 التحقق</button>
         <button type="button" class="fe-btn success-btn" id="startExamBtn" disabled>▶ بدء الاختبار</button>
       </div>
 
@@ -364,20 +412,25 @@
       <div class="student-preview" id="studentPreview" style="display:none;">
         <div>
           <span class="meta-lbl">اسم الطالب</span>
-          <span class="meta-val" id="previewStudentName">—</span>
+          <span class="meta-val" id="previewFullName">—</span>
         </div>
         <div>
           <span class="meta-lbl">المجموعة</span>
-          <span class="meta-val" id="previewStudentGroup">—</span>
+          <span class="meta-val" id="previewGroupName">—</span>
+        </div>
+        <div>
+          <span class="meta-lbl">الحالة</span>
+          <span class="meta-val" id="previewSyncStatus">—</span>
         </div>
       </div>
     </section>
 
+    <!-- مساحة الاختبار المفعّلة بعد الضغط على بدء الاختبار -->
     <div id="examWorkspace">
       <div class="fe-alert info" id="activeStudentBanner">
         <span class="icon">👤</span>
         <div>
-          الطالب: <strong id="bannerStudentName">—</strong> · المجموعة: <strong id="bannerStudentGroup">—</strong>
+          الطالب: <strong id="bannerStudentName">—</strong> · المجموعة: <strong id="bannerGroupName">—</strong>
         </div>
       </div>
 
@@ -394,11 +447,19 @@
       <div id="stationsContainer"></div>
 
       <section class="results-box" id="resultsBox">
-        <h2>اكتمل استعراض جميع المحطات</h2>
-        <p class="results-sub">WIN-LAB-01 — مختبر التقييم والتحليل الأمني لنظام Windows</p>
+        <h2>نتيجة الاختبار النهائي</h2>
+        <p class="results-sub">WIN-LAB-01 — تقييم الأداء التحليلي</p>
+        <div class="final-score-wrap">
+          <div class="final-score-num" id="finalScore">0 / 100</div>
+          <div class="final-score-pct" id="finalPct">0%</div>
+          <div class="grade-badge" id="finalGrade">—</div>
+        </div>
         <div class="results-summary" id="resultsSummary"></div>
+        <h3 style="margin: 18px 0 10px; color:#1a237e;">تفاصيل المحطات</h3>
+        <div id="stationsResults"></div>
+        <div id="dbSaveNotice" class="fe-alert success" style="display:none;"></div>
         <div class="results-actions">
-          <button type="button" class="fe-btn ghost" onclick="window.print()">🖨️ طباعة</button>
+          <button class="fe-btn ghost" onclick="window.print()">🖨️ طباعة النتيجة</button>
           <a class="fe-btn ghost" href="https://cyberpath.vercel.app/courses/coursesnms/DOS/index.html" style="text-decoration:none;display:inline-flex;align-items:center">🏠 الرئيسية</a>
         </div>
       </section>
@@ -429,256 +490,599 @@
 (function () {
   "use strict";
 
-  var SUPABASE_URL = "YOUR_SUPABASE_URL";
+  /* ============================================================
+     إعدادات Supabase والاختبار
+     ============================================================ */
+  var SUPABASE_URL = "https://suvpaunulhqfoclepwoz.supabase.co";
+  /* مفتاح anon العام نفسه المستخدم في بقية صفحات الموقع (ليس service_role أبدًا) */
   var SUPABASE_ANON_KEY = "YOUR_SUPABASE_ANON_KEY";
-  /* للبروفة اليوم استخدم "dryrun-1"، وللاختبار الحقيقي غيّره إلى "final-exam1" */
-  var EXAM_KEY = "dryrun-1";
-  var GENERIC_ERROR_MSG = "الرمز غير صحيح أو منتهٍ";
+  var EXAM_KEY = "final-exam1";
 
-  var sbClient = window.supabaseClient || window.sbClient || (
-    window.supabase &&
-    /^https:\/\//.test(SUPABASE_URL) &&
-    SUPABASE_ANON_KEY.indexOf("YOUR_") !== 0
-      ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
-      : null
-  );
+  var sbClient = (window.supabase &&
+                  SUPABASE_URL.indexOf("https://") === 0 &&
+                  SUPABASE_ANON_KEY.indexOf("YOUR_") !== 0)
+    ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+        auth: { persistSession: false, autoRefreshToken: false }
+      })
+    : null;
 
+  /* ============================================================
+     بيانات المحطات (10 محطات — 100 درجة)
+     ============================================================ */
   var STATIONS = [
-    {"id":1,"title":"المحطة 1: أساسيات CMD والتعرف على البيئة","unit":"الوحدة 1 — مدخل إلى Windows CMD","points":5,"desc":"راجع مخرجات الأوامر الأساسية واستخرج المعلومات المطلوبة.","term":[{"cmd":"ver","out":"Microsoft Windows [Version 10.0.19045.3803]"},{"cmd":"hostname","out":"WIN-LAB-01"},{"cmd":"whoami","out":"win-lab-01\\analyst1"},{"cmd":"date /t","out":"11/03/2025"},{"cmd":"time /t","out":"10:42 AM"}],"tasks":[{"id":"1-1","type":"mcq","q":"ما اسم الجهاز الظاهر في المخرجات؟","pts":2,"opts":["WIN-LAB-01","analyst1","Windows 10","10.0.19045"]},{"id":"1-2","type":"mcq","q":"ما إصدار نظام Windows الظاهر؟","pts":2,"opts":["Windows 11","Windows 10 (10.0.19045)","Windows Server 2019","Windows 8.1"]},{"id":"1-3","type":"text","q":"اكتب اسم المستخدم الحالي كما يظهر بعد اسم الجهاز في whoami.","pts":1}]},
-    {"id":2,"title":"المحطة 2: تحليل الملفات والمجلدات","unit":"الوحدة 2 — إدارة الملفات والمجلدات","points":8,"desc":"راجع شجرة المجلدات الافتراضية وأجب عن المهام.","term":[{"cmd":"tree C:\\Lab","out":"C:\\Lab\n├── Reports\n│   ├── weekly.txt\n│   └── annual.txt\n├── Scripts\n│   └── backup.bat\n└── Logs\n    ├── app.log\n    └── unknown.exe"},{"cmd":"type C:\\Lab\\Reports\\weekly.txt","out":"Week 44 Report\nStatus: OK\nIssues: none"}],"tasks":[{"id":"2-1","type":"mcq","q":"في أي مجلد يوجد ملف unknown.exe؟","pts":2,"opts":["C:\\Lab\\Reports","C:\\Lab\\Scripts","C:\\Lab\\Logs","C:\\Lab\\Root"]},{"id":"2-2","type":"mcq","q":"ما الأمر الأنسب للبحث عن كلمة داخل ملف نصي؟","pts":2,"opts":["dir","cd","find","tree"]},{"id":"2-3","type":"mcq","q":"ملف unknown.exe في Logs يستحق المراجعة. ما التقييم الصحيح؟","pts":2,"opts":["دليل قاطع على برمجية خبيثة","ملاحظة تستحق التحقق من المسار والتوقيع قبل الحكم","ملف طبيعي دائمًا","يجب حذفه فورًا"]},{"id":"2-4","type":"text","q":"ما محتوى السطر الثاني في weekly.txt؟","pts":2}]},
-    {"id":3,"title":"المحطة 3: جمع معلومات النظام","unit":"الوحدة 3 — جمع معلومات النظام","points":7,"desc":"راجع مخرجات systeminfo الافتراضية.","term":[{"cmd":"systeminfo","out":"Host Name:                 WIN-LAB-01\nOS Name:                   Microsoft Windows 10 Pro\nOS Version:                10.0.19045 N/A Build 19045\nSystem Type:               x64-based PC\nTotal Physical Memory:     8,192 MB\nHotfix(s):                 3 Hotfix(s) Installed."}],"tasks":[{"id":"3-1","type":"mcq","q":"كم عدد التحديثات (Hotfixes) المثبتة؟","pts":2,"opts":["1","2","3","4"]},{"id":"3-2","type":"mcq","q":"ما نوع النظام (System Type)؟","pts":2,"opts":["x86-based PC","x64-based PC","ARM64","Itanium"]},{"id":"3-3","type":"mcq","q":"لماذا تُعد معلومات النظام مهمة في التقييم الأمني؟","pts":3,"opts":["تسرّع الإنترنت","تحدد إن كان النظام مدعومًا ويحتاج تحديثات أمنية","تخفي الملفات","تمنع الفيروسات"]}]},
-    {"id":4,"title":"المحطة 4: تحليل الشبكة والاستطلاع","unit":"الوحدة 4 — الشبكات والاستطلاع","points":12,"desc":"راجع مخرجات الأوامر الشبكية.","term":[{"cmd":"ipconfig /all","out":"IPv4 Address: 192.168.10.24\nSubnet Mask: 255.255.255.0\nDefault Gateway: 192.168.10.1\nDNS Servers: 192.168.10.1, 8.8.8.8"},{"cmd":"ping 192.168.10.1","out":"Reply from 192.168.10.1: bytes=32 time=1ms TTL=64\nReply from 192.168.10.1: bytes=32 time=1ms TTL=64\nPackets: Sent = 2, Received = 2, Lost = 0 (0% loss)"},{"cmd":"arp -a","out":"192.168.10.1      aa-bb-cc-00-11-22     dynamic\n192.168.10.50     aa-bb-cc-00-11-99     dynamic"},{"cmd":"netstat -ano","out":"Proto  Local              Foreign              State        PID\nTCP    0.0.0.0:135        0.0.0.0:0            LISTENING    872\nTCP    192.168.10.24:49832 142.250.190.46:443   ESTABLISHED  3420"}],"tasks":[{"id":"4-1","type":"mcq","q":"ما عنوان IPv4 للجهاز؟","pts":2,"opts":["192.168.10.1","192.168.10.24","192.168.10.50","8.8.8.8"]},{"id":"4-2","type":"mcq","q":"ما البوابة الافتراضية؟","pts":2,"opts":["192.168.10.24","192.168.10.1","8.8.8.8","142.250.190.46"]},{"id":"4-3","type":"mcq","q":"ما دلالة TTL=64 في ping؟","pts":2,"opts":["عدد القفزات بالضبط","قيمة حد القفزات المتبقية، ولا تحدد عدد القفزات إلا بمعرفة TTL الابتدائي","سرعة الاتصال","فشل الاتصال"]},{"id":"4-4","type":"mcq","q":"ما دلالة ESTABLISHED في netstat إلى 142.250.190.46:443؟","pts":2,"opts":["اتصال مشفر إلى منفذ HTTPS مفتوح حاليًا","دليل قاطع على برمجية خبيثة","اتصال مرفوض","اتصال محلي فقط"]},{"id":"4-5","type":"mcq","q":"أي إدخال ARP يرتبط بـ 192.168.10.1؟","pts":2,"opts":["aa-bb-cc-00-11-22","aa-bb-cc-00-11-99","142.250.190.46","192.168.10.24"]},{"id":"4-6","type":"text","q":"ما عنوان IP للبوابة الظاهر في ping؟","pts":2}]},
-    {"id":5,"title":"المحطة 5: المستخدمون والصلاحيات","unit":"الوحدة 5 — المستخدمون والصلاحيات","points":12,"desc":"راجع مخرجات الأوامر.","term":[{"cmd":"whoami /groups","out":"BUILTIN\\Users      Mandatory group\nBUILTIN\\Administrators  Mandatory group"},{"cmd":"net user","out":"Administrator   analyst1   analyst2   svc_backup"},{"cmd":"net localgroup Administrators","out":"Administrator\nanalyst1\nsvc_backup\nThe command completed successfully."},{"cmd":"icacls C:\\Lab\\reports","out":"C:\\Lab\\reports BUILTIN\\Users:(OI)(CI)(RX)\n               BUILTIN\\Administrators:(OI)(CI)(F)"}],"tasks":[{"id":"5-1","type":"mcq","q":"من عضو في Administrators حسب المخرجات؟","pts":2,"opts":["analyst2 فقط","Administrator, analyst1, svc_backup","analyst1 فقط","لا أحد"]},{"id":"5-2","type":"mcq","q":"أي حساب يستحق المراجعة لأنه حساب خدمة في Administrators؟","pts":3,"opts":["Administrator","analyst1","analyst2","svc_backup"]},{"id":"5-3","type":"mcq","q":"ما معنى (RX) في صلاحيات BUILTIN\\Users؟","pts":3,"opts":["قراءة وتنفيذ","كتابة فقط","تحكم كامل","رفض الوصول"]},{"id":"5-4","type":"mcq","q":"ماذا يعني أن SID لا تتغير عند إعادة تسمية الحساب؟","pts":2,"opts":["الاسم هو الهوية","SID معرّف ثابت، وإعادة التسمية تغيّر الاسم فقط","SID قابلة للتعديل بحرية","SID لا علاقة لها بالصلاحيات"]},{"id":"5-5","type":"text","q":"اكتب اسم الحساب الذي يشبه حساب خدمة لكنه في Administrators.","pts":2}]},
-    {"id":6,"title":"المحطة 6: العمليات والخدمات","unit":"الوحدة 6 — العمليات والخدمات","points":10,"desc":"راجع مخرجات tasklist وsc.","term":[{"cmd":"tasklist","out":"Image Name      PID  Mem Usage\nsvchost.exe     872   18,240 K\nexplorer.exe   3412   85,320 K\nnotepad.exe    5520    9,760 K\nunknown.exe    6172   42,110 K"},{"cmd":"tasklist /svc","out":"Image Name      PID  Services\nsvchost.exe     872  Dnscache\nexplorer.exe   3412  N/A\nunknown.exe    6172  N/A"},{"cmd":"sc query MpsSvc","out":"SERVICE_NAME: MpsSvc\n  STATE : 4  RUNNING"},{"cmd":"sc qc ExampleSvc","out":"SERVICE_NAME: ExampleSvc\n  START_TYPE : 4   DISABLED\n  STATE      : 1   STOPPED"}],"tasks":[{"id":"6-1","type":"mcq","q":"ما PID للعملية unknown.exe؟","pts":2,"opts":["872","3412","5520","6172"]},{"id":"6-2","type":"mcq","q":"ما الخدمة المرتبطة بـ svchost.exe (PID 872)؟","pts":2,"opts":["Dnscache","MpsSvc","ExampleSvc","لا خدمة"]},{"id":"6-3","type":"mcq","q":"ما حالة خدمة MpsSvc؟","pts":2,"opts":["STOPPED","RUNNING","PAUSED","DISABLED"]},{"id":"6-4","type":"mcq","q":"ما الفرق بين STOPPED وDISABLED في ExampleSvc؟","pts":2,"opts":["لا فرق","STOPPED متوقفة مؤقتًا، وDISABLED معطّلة ولا تبدأ تلقائيًا","DISABLED أسرع","STOPPED خطأ في النظام"]},{"id":"6-5","type":"mcq","q":"ما التقييم الصحيح لظهور unknown.exe في tasklist؟","pts":2,"opts":["دليل قاطع على برمجية خبيثة","مؤشر يستحق التحقق من المسار والتوقيع والحساب","عملية طبيعية دائمًا","يجب إنهاؤها فورًا"]}]},
-    {"id":7,"title":"المحطة 7: تحليل سجلات Windows","unit":"الوحدة 7 — سجلات Windows والتحليل الأمني","points":12,"desc":"راجع جدول الأحداث الافتراضي.","term":[{"cmd":"Events","out":"Time      Log       Event ID  Level          Keywords        Summary\n08:00:12  System    6005      Information     -               Event log started\n08:30:44  Security  4625      Information     Audit Failure   Failed logon (analyst1)\n08:31:02  Security  4625      Information     Audit Failure   Failed logon (analyst1)\n08:31:20  Security  4625      Information     Audit Failure   Failed logon (analyst1)\n08:32:05  Security  4624      Information     Audit Success   Successful logon (analyst1)\n09:15:00  System    7036      Information     -               ExampleSvc stopped"}],"tasks":[{"id":"7-1","type":"mcq","q":"ما دلالة Event ID 4625؟","pts":2,"opts":["تسجيل دخول ناجح","محاولة تسجيل دخول فاشلة","بدء خدمة سجل الأحداث","مسح سجل أمني"]},{"id":"7-2","type":"mcq","q":"كم محاولة فاشلة متتالية قبل النجاح؟","pts":2,"opts":["1","2","3","4"]},{"id":"7-3","type":"mcq","q":"ما دلالة Event ID 6005؟","pts":2,"opts":["توقف خدمة سجل الأحداث","بدء خدمة سجل الأحداث","فشل تسجيل دخول","تسجيل دخول ناجح"]},{"id":"7-4","type":"mcq","q":"ما الاستنتاج الأمني الصحيح من النمط؟","pts":3,"opts":["دليل قاطع على اختراق","نمط يستحق التحقق: فشل متكرر ثم نجاح خلال دقيقتين","أمر طبيعي دائمًا","يجب مسح السجل"]},{"id":"7-5","type":"mcq","q":"ما دلالة Level=Information بينما Keywords=Audit Failure؟","pts":3,"opts":["تناقض في السجل","Level يصف خطورة السجل، Keywords تصنيف نوع التدقيق","Keywords تعني Information","Level غير موجود"]}]},
-    {"id":8,"title":"المحطة 8: إعدادات الحماية وجدار الحماية","unit":"الوحدة 8 — إعدادات الحماية وجدار الحماية","points":12,"desc":"راجع بيانات جدار الحماية.","term":[{"cmd":"netsh advfirewall show allprofiles","out":"Domain Profile:\n  Status: ON\n  Inbound: Block, Outbound: Allow\nPrivate Profile:\n  Status: ON\n  Inbound: Block, Outbound: Allow\nPublic Profile:\n  Status: OFF\n  Inbound: Allow, Outbound: Allow"},{"cmd":"netsh advfirewall firewall show rule name=all","out":"Rule: Core Networking - DNS (UDP-Out)\n  Enabled: Yes\n  Direction: Out\n  Action: Allow\n\nRule: Example - Custom Web App (TCP-In)\n  Enabled: Yes\n  Direction: In\n  Profiles: Public\n  LocalPort: 8080\n  Action: Allow"}],"tasks":[{"id":"8-1","type":"mcq","q":"ما حالة Public Profile؟","pts":2,"opts":["ON","OFF","PAUSED","DISABLED"]},{"id":"8-2","type":"mcq","q":"ما سياسة الاتصالات الداخلة في Public؟","pts":2,"opts":["Block","Allow","Silent","Forward"]},{"id":"8-3","type":"mcq","q":"قاعدة Custom Web App تفتح منفذ 8080 في Public. ما التقييم؟","pts":3,"opts":["أمر طبيعي دائمًا","قاعدة تستحق المراجعة لتوسيعها سطح الهجوم في Public","دليل قاطع على اختراق","يجب حذفها فورًا"]},{"id":"8-4","type":"mcq","q":"أي إعداد يستحق أعلى أولوية للمراجعة؟","pts":3,"opts":["Domain Block Inbound","Private Block Inbound","Public OFF مع Allow Inbound","DNS Out Rule"]},{"id":"8-5","type":"text","q":"اكتب اسم ملف التعريف الذي حالته OFF.","pts":2}]},
-    {"id":9,"title":"المحطة 9: المهام المجدولة والاستمرارية","unit":"الوحدة 9 — المهام المجدولة","points":10,"desc":"راجع مهام schtasks.","term":[{"cmd":"schtasks /query /v /fo LIST","out":"TaskName: \\Microsoft\\Windows\\Defrag\\ScheduledDefrag\nRun As: SYSTEM\nTask To Run: %windir%\\system32\\defrag.exe\nSchedule: Weekly\n\nTaskName: \\CustomTasks\\WindowsUpdateHelper\nRun As: SYSTEM\nTask To Run: C:\\Users\\Public\\wuhelper.exe\nSchedule: Daily\n\nTaskName: \\Maintenance\\LogRotator\nRun As: SYSTEM\nTask To Run: C:\\Program Files\\LogTools\\rotate.exe\nSchedule: Every 5 minutes"}],"tasks":[{"id":"9-1","type":"mcq","q":"أي مهمة تستحق المراجعة لمسارها غير المعتاد؟","pts":2,"opts":["ScheduledDefrag","WindowsUpdateHelper","LogRotator","لا شيء"]},{"id":"9-2","type":"mcq","q":"أي مهمة جدولتها غير معتادة لأداة تدوير سجلات؟","pts":2,"opts":["ScheduledDefrag — Weekly","LogRotator — Every 5 minutes","WindowsUpdateHelper — Daily","لا شيء"]},{"id":"9-3","type":"mcq","q":"ما التقييم الصحيح لمهمة ScheduledDefrag؟","pts":2,"opts":["مشبوهة لأنها تعمل بحساب SYSTEM","نظامية معروفة بمسار وإجراء معتادين (مع بقاء التحقق)","دليل على اختراق","غير موجودة"]},{"id":"9-4","type":"mcq","q":"غياب سجل تاريخ المهمة يعني بالضرورة أنها لم تعمل.","pts":2,"opts":["صحيح دائمًا","خطأ — قد يكون تسجيل التاريخ معطّلًا أو غير متاح","صحيح في Windows 10 فقط","لا علاقة له"]},{"id":"9-5","type":"text","q":"اكتب اسم المهمة التي تشغّل wuhelper.exe.","pts":2}]},
-    {"id":10,"title":"المحطة 10: الأتمتة وPowerShell","unit":"الوحدة 10 — الأتمتة والانتقال إلى PowerShell","points":12,"desc":"راجع مقاطع Batch وPowerShell.","term":[{"cmd":"Batch","out":"@echo off\nset STATUS=READY\nif \"%STATUS%\"==\"READY\" echo Proceed\nfor %%I in (alpha beta gamma) do echo Item: %%I"},{"cmd":"PowerShell","out":"PS> Get-Process | Where-Object { $_.ProcessName -eq \"notepad\" } | Select-Object ProcessName, Id"}],"tasks":[{"id":"10-1","type":"mcq","q":"ماذا يطبع السطر if \"%STATUS%\"==\"READY\" echo Proceed؟","pts":2,"opts":["لا شيء","Proceed","READY","خطأ"]},{"id":"10-2","type":"mcq","q":"كم سطرًا تطبعه حلقة for %%I in (alpha beta gamma)؟","pts":2,"opts":["1","2","3","0"]},{"id":"10-3","type":"mcq","q":"ما وظيفة Where-Object في Pipeline؟","pts":2,"opts":["اختيار أعمدة","تصفية الكائنات بشرط","حساب العدد","تنسيق الجدول"]},{"id":"10-4","type":"mcq","q":"ما الفرق الجوهري بين CMD وPowerShell؟","pts":3,"opts":["CMD أسرع دائمًا","PowerShell يتعامل مع كائنات، CMD مع نصوص","PowerShell لا يدعم Pipeline","CMD يحتاج تثبيتًا"]},{"id":"10-5","type":"mcq","q":"لماذا يُعد تشغيل سكربت مجهول المصدر خطرًا؟","pts":3,"opts":["لأنه يستهلك ذاكرة","لأنه قد ينفذ أوامر خبيثة أو يعدل النظام دون علمك","لأنه لا يعمل على Windows 10","لأنه يبطئ الإنترنت"]}]}
+    {
+      id: 1,
+      title: "المحطة 1: أساسيات CMD والتعرف على البيئة",
+      unit: "الوحدة 1 — مدخل إلى Windows CMD",
+      points: 5,
+      desc: "راجع مخرجات الأوامر الأساسية واستخرج المعلومات المطلوبة.",
+      term: [
+        { cmd: "ver", out: "Microsoft Windows [Version 10.0.19045.3803]" },
+        { cmd: "hostname", out: "WIN-LAB-01" },
+        { cmd: "whoami", out: "win-lab-01\\analyst1" },
+        { cmd: "date /t", out: "11/03/2025" },
+        { cmd: "time /t", out: "10:42 AM" }
+      ],
+      tasks: [
+        { id: "1-1", type: "mcq", q: "ما اسم الجهاز الظاهر في المخرجات؟", pts: 2,
+          opts: ["WIN-LAB-01", "analyst1", "Windows 10", "10.0.19045"], ans: 0,
+          exp: "أمر hostname يعرض اسم الجهاز: WIN-LAB-01." },
+        { id: "1-2", type: "mcq", q: "ما إصدار نظام Windows الظاهر؟", pts: 2,
+          opts: ["Windows 11", "Windows 10 (10.0.19045)", "Windows Server 2019", "Windows 8.1"], ans: 1,
+          exp: "أمر ver يعرض: Microsoft Windows [Version 10.0.19045.3803]." },
+        { id: "1-3", type: "text", q: "اكتب اسم المستخدم الحالي كما يظهر بعد اسم الجهاز في whoami.", pts: 1,
+          keywords: ["analyst1"], exp: "whoami: win-lab-01\\analyst1 — المستخدم: analyst1." }
+      ]
+    },
+    {
+      id: 2,
+      title: "المحطة 2: تحليل الملفات والمجلدات",
+      unit: "الوحدة 2 — إدارة الملفات والمجلدات",
+      points: 8,
+      desc: "راجع شجرة المجلدات الافتراضية وأجب عن المهام.",
+      term: [
+        { cmd: "tree C:\\Lab", out: "C:\\Lab\n├── Reports\n│   ├── weekly.txt\n│   └── annual.txt\n├── Scripts\n│   └── backup.bat\n└── Logs\n    ├── app.log\n    └── unknown.exe" },
+        { cmd: "type C:\\Lab\\Reports\\weekly.txt", out: "Week 44 Report\nStatus: OK\nIssues: none" }
+      ],
+      tasks: [
+        { id: "2-1", type: "mcq", q: "في أي مجلد يوجد ملف unknown.exe؟", pts: 2,
+          opts: ["C:\\Lab\\Reports", "C:\\Lab\\Scripts", "C:\\Lab\\Logs", "C:\\Lab\\Root"], ans: 2,
+          exp: "الشجرة تُظهر unknown.exe داخل C:\\Lab\\Logs." },
+        { id: "2-2", type: "mcq", q: "ما الأمر الأنسب للبحث عن كلمة داخل ملف نصي؟", pts: 2,
+          opts: ["dir", "cd", "find", "tree"], ans: 2,
+          exp: "find يبحث عن نص داخل الملفات. dir للمحتويات، cd للتنقل، tree للشجرة." },
+        { id: "2-3", type: "mcq", q: "ملف unknown.exe في Logs يستحق المراجعة. ما التقييم الصحيح؟", pts: 2,
+          opts: ["دليل قاطع على برمجية خبيثة", "ملاحظة تستحق التحقق من المسار والتوقيع قبل الحكم", "ملف طبيعي دائمًا", "يجب حذفه فورًا"], ans: 1,
+          exp: "الملف التنفيذي في مجلد سجلات مؤشر يستحق التحقق، لكنه ليس دليلًا قاطعًا." },
+        { id: "2-4", type: "text", q: "ما محتوى السطر الثاني في weekly.txt؟", pts: 2,
+          keywords: ["status: ok", "status ok", "status:ok"], exp: "المحتوى: Week 44 Report / Status: OK / Issues: none — السطر الثاني: Status: OK." }
+      ]
+    },
+    {
+      id: 3,
+      title: "المحطة 3: جمع معلومات النظام",
+      unit: "الوحدة 3 — جمع معلومات النظام",
+      points: 7,
+      desc: "راجع مخرجات systeminfo الافتراضية.",
+      term: [
+        { cmd: "systeminfo", out: "Host Name:                 WIN-LAB-01\nOS Name:                   Microsoft Windows 10 Pro\nOS Version:                10.0.19045 N/A Build 19045\nSystem Type:               x64-based PC\nTotal Physical Memory:     8,192 MB\nHotfix(s):                 3 Hotfix(s) Installed." }
+      ],
+      tasks: [
+        { id: "3-1", type: "mcq", q: "كم عدد التحديثات (Hotfixes) المثبتة؟", pts: 2,
+          opts: ["1", "2", "3", "4"], ans: 2,
+          exp: "المخرجات: 3 Hotfix(s) Installed." },
+        { id: "3-2", type: "mcq", q: "ما نوع النظام (System Type)؟", pts: 2,
+          opts: ["x86-based PC", "x64-based PC", "ARM64", "Itanium"], ans: 1,
+          exp: "System Type: x64-based PC — نظام 64-بت." },
+        { id: "3-3", type: "mcq", q: "لماذا تُعد معلومات النظام مهمة في التقييم الأمني؟", pts: 3,
+          opts: ["تسرّع الإنترنت", "تحدد إن كان النظام مدعومًا ويحتاج تحديثات أمنية", "تخفي الملفات", "تمنع الفيروسات"], ans: 1,
+          exp: "معرفة الإصدار والتحديثات يساعد على تحديد الثغرات المعروفة والتأكد من التحديثات الأمنية." }
+      ]
+    },
+    {
+      id: 4,
+      title: "المحطة 4: تحليل الشبكة والاستطلاع",
+      unit: "الوحدة 4 — الشبكات والاستطلاع",
+      points: 12,
+      desc: "راجع مخرجات الأوامر الشبكية.",
+      term: [
+        { cmd: "ipconfig /all", out: "IPv4 Address: 192.168.10.24\nSubnet Mask: 255.255.255.0\nDefault Gateway: 192.168.10.1\nDNS Servers: 192.168.10.1, 8.8.8.8" },
+        { cmd: "ping 192.168.10.1", out: "Reply from 192.168.10.1: bytes=32 time=1ms TTL=64\nReply from 192.168.10.1: bytes=32 time=1ms TTL=64\nPackets: Sent = 2, Received = 2, Lost = 0 (0% loss)" },
+        { cmd: "arp -a", out: "192.168.10.1      aa-bb-cc-00-11-22     dynamic\n192.168.10.50     aa-bb-cc-00-11-99     dynamic" },
+        { cmd: "netstat -ano", out: "Proto  Local              Foreign              State        PID\nTCP    0.0.0.0:135        0.0.0.0:0            LISTENING    872\nTCP    192.168.10.24:49832 142.250.190.46:443   ESTABLISHED  3420" }
+      ],
+      tasks: [
+        { id: "4-1", type: "mcq", q: "ما عنوان IPv4 للجهاز؟", pts: 2,
+          opts: ["192.168.10.1", "192.168.10.24", "192.168.10.50", "8.8.8.8"], ans: 1,
+          exp: "IPv4 Address: 192.168.10.24." },
+        { id: "4-2", type: "mcq", q: "ما البوابة الافتراضية؟", pts: 2,
+          opts: ["192.168.10.24", "192.168.10.1", "8.8.8.8", "142.250.190.46"], ans: 1,
+          exp: "Default Gateway: 192.168.10.1." },
+        { id: "4-3", type: "mcq", q: "ما دلالة TTL=64 في ping؟", pts: 2,
+          opts: ["عدد القفزات بالضبط", "قيمة حد القفزات المتبقية، ولا تحدد عدد القفزات إلا بمعرفة TTL الابتدائي", "سرعة الاتصال", "فشل الاتصال"], ans: 1,
+          exp: "TTL قيمة متبقية. لا يمكن استنتاج عدد القفزات بدقة دون TTL الابتدائي." },
+        { id: "4-4", type: "mcq", q: "ما دلالة ESTABLISHED في netstat إلى 142.250.190.46:443؟", pts: 2,
+          opts: ["اتصال مشفر إلى منفذ HTTPS مفتوح حاليًا", "دليل قاطع على برمجية خبيثة", "اتصال مرفوض", "اتصال محلي فقط"], ans: 0,
+          exp: "المنفذ 443 = HTTPS. الاتصال مفتوح. لا يثبت الخبث لكنه يستحق التحقق." },
+        { id: "4-5", type: "mcq", q: "أي إدخال ARP يرتبط بـ 192.168.10.1؟", pts: 2,
+          opts: ["aa-bb-cc-00-11-22", "aa-bb-cc-00-11-99", "142.250.190.46", "192.168.10.24"], ans: 0,
+          exp: "السطر: 192.168.10.1 → aa-bb-cc-00-11-22." },
+        { id: "4-6", type: "text", q: "ما عنوان IP للبوابة الظاهر في ping؟", pts: 2,
+          keywords: ["192.168.10.1"], exp: "ping يستهدف 192.168.10.1 (البوابة)." }
+      ]
+    },
+    {
+      id: 5,
+      title: "المحطة 5: المستخدمون والصلاحيات",
+      unit: "الوحدة 5 — المستخدمون والصلاحيات",
+      points: 12,
+      desc: "راجع مخرجات الأوامر.",
+      term: [
+        { cmd: "whoami /groups", out: "BUILTIN\\Users      Mandatory group\nBUILTIN\\Administrators  Mandatory group" },
+        { cmd: "net user", out: "Administrator   analyst1   analyst2   svc_backup" },
+        { cmd: "net localgroup Administrators", out: "Administrator\nanalyst1\nsvc_backup\nThe command completed successfully." },
+        { cmd: "icacls C:\\Lab\\reports", out: "C:\\Lab\\reports BUILTIN\\Users:(OI)(CI)(RX)\n               BUILTIN\\Administrators:(OI)(CI)(F)" }
+      ],
+      tasks: [
+        { id: "5-1", type: "mcq", q: "من عضو في Administrators حسب المخرجات؟", pts: 2,
+          opts: ["analyst2 فقط", "Administrator, analyst1, svc_backup", "analyst1 فقط", "لا أحد"], ans: 1,
+          exp: "المخرجات تعرض: Administrator، analyst1، svc_backup." },
+        { id: "5-2", type: "mcq", q: "أي حساب يستحق المراجعة لأنه حساب خدمة في Administrators؟", pts: 3,
+          opts: ["Administrator", "analyst1", "analyst2", "svc_backup"], ans: 3,
+          exp: "svc_backup حساب خدمة في Administrators — يخالف مبدأ أقل صلاحية." },
+        { id: "5-3", type: "mcq", q: "ما معنى (RX) في صلاحيات BUILTIN\\Users؟", pts: 3,
+          opts: ["قراءة وتنفيذ", "كتابة فقط", "تحكم كامل", "رفض الوصول"], ans: 0,
+          exp: "R = Read، X = Execute." },
+        { id: "5-4", type: "mcq", q: "ماذا يعني أن SID لا تتغير عند إعادة تسمية الحساب؟", pts: 2,
+          opts: ["الاسم هو الهوية", "SID معرّف ثابت، وإعادة التسمية تغيّر الاسم فقط", "SID قابلة للتعديل بحرية", "SID لا علاقة لها بالصلاحيات"], ans: 1,
+          exp: "SID فريد وثابت. إعادة التسمية تغيّر الاسم فقط." },
+        { id: "5-5", type: "text", q: "اكتب اسم الحساب الذي يشبه حساب خدمة لكنه في Administrators.", pts: 2,
+          keywords: ["svc_backup"], exp: "svc_backup عضو في Administrators رغم أنه يبدو حساب خدمة." }
+      ]
+    },
+    {
+      id: 6,
+      title: "المحطة 6: العمليات والخدمات",
+      unit: "الوحدة 6 — العمليات والخدمات",
+      points: 10,
+      desc: "راجع مخرجات tasklist وsc.",
+      term: [
+        { cmd: "tasklist", out: "Image Name      PID  Mem Usage\nsvchost.exe     872   18,240 K\nexplorer.exe   3412   85,320 K\nnotepad.exe    5520    9,760 K\nunknown.exe    6172   42,110 K" },
+        { cmd: "tasklist /svc", out: "Image Name      PID  Services\nsvchost.exe     872  Dnscache\nexplorer.exe   3412  N/A\nunknown.exe    6172  N/A" },
+        { cmd: "sc query MpsSvc", out: "SERVICE_NAME: MpsSvc\n  STATE : 4  RUNNING" },
+        { cmd: "sc qc ExampleSvc", out: "SERVICE_NAME: ExampleSvc\n  START_TYPE : 4   DISABLED\n  STATE      : 1   STOPPED" }
+      ],
+      tasks: [
+        { id: "6-1", type: "mcq", q: "ما PID للعملية unknown.exe؟", pts: 2,
+          opts: ["872", "3412", "5520", "6172"], ans: 3,
+          exp: "unknown.exe → PID 6172." },
+        { id: "6-2", type: "mcq", q: "ما الخدمة المرتبطة بـ svchost.exe (PID 872)؟", pts: 2,
+          opts: ["Dnscache", "MpsSvc", "ExampleSvc", "لا خدمة"], ans: 0,
+          exp: "tasklist /svc يُظهر 872 مرتبط بـ Dnscache." },
+        { id: "6-3", type: "mcq", q: "ما حالة خدمة MpsSvc؟", pts: 2,
+          opts: ["STOPPED", "RUNNING", "PAUSED", "DISABLED"], ans: 1,
+          exp: "sc query MpsSvc: STATE 4 RUNNING." },
+        { id: "6-4", type: "mcq", q: "ما الفرق بين STOPPED وDISABLED في ExampleSvc؟", pts: 2,
+          opts: ["لا فرق", "STOPPED متوقفة مؤقتًا، وDISABLED معطّلة ولا تبدأ تلقائيًا", "DISABLED أسرع", "STOPPED خطأ في النظام"], ans: 1,
+          exp: "STOPPED متوقفة قابلة للتشغيل. DISABLED معطّلة." },
+        { id: "6-5", type: "mcq", q: "ما التقييم الصحيح لظهور unknown.exe في tasklist؟", pts: 2,
+          opts: ["دليل قاطع على برمجية خبيثة", "مؤشر يستحق التحقق من المسار والتوقيع والحساب", "عملية طبيعية دائمًا", "يجب إنهاؤها فورًا"], ans: 1,
+          exp: "الاسم وحده لا يثبت الخبث. المؤشر يستحق التحقق دون إنهاء فوري." }
+      ]
+    },
+    {
+      id: 7,
+      title: "المحطة 7: تحليل سجلات Windows",
+      unit: "الوحدة 7 — سجلات Windows والتحليل الأمني",
+      points: 12,
+      desc: "راجع جدول الأحداث الافتراضي.",
+      term: [
+        { cmd: "Events", out: "Time      Log       Event ID  Level          Keywords        Summary\n08:00:12  System    6005      Information     -               Event log started\n08:30:44  Security  4625      Information     Audit Failure   Failed logon (analyst1)\n08:31:02  Security  4625      Information     Audit Failure   Failed logon (analyst1)\n08:31:20  Security  4625      Information     Audit Failure   Failed logon (analyst1)\n08:32:05  Security  4624      Information     Audit Success   Successful logon (analyst1)\n09:15:00  System    7036      Information     -               ExampleSvc stopped" }
+      ],
+      tasks: [
+        { id: "7-1", type: "mcq", q: "ما دلالة Event ID 4625؟", pts: 2,
+          opts: ["تسجيل دخول ناجح", "محاولة تسجيل دخول فاشلة", "بدء خدمة سجل الأحداث", "مسح سجل أمني"], ans: 1,
+          exp: "4625 = فشل تسجيل دخول (Audit Failure)." },
+        { id: "7-2", type: "mcq", q: "كم محاولة فاشلة متتالية قبل النجاح؟", pts: 2,
+          opts: ["1", "2", "3", "4"], ans: 2,
+          exp: "ثلاث محاولات 4625 قبل 4624." },
+        { id: "7-3", type: "mcq", q: "ما دلالة Event ID 6005؟", pts: 2,
+          opts: ["توقف خدمة سجل الأحداث", "بدء خدمة سجل الأحداث", "فشل تسجيل دخول", "تسجيل دخول ناجح"], ans: 1,
+          exp: "6005 = بدء خدمة سجل الأحداث." },
+        { id: "7-4", type: "mcq", q: "ما الاستنتاج الأمني الصحيح من النمط؟", pts: 3,
+          opts: ["دليل قاطع على اختراق", "نمط يستحق التحقق: فشل متكرر ثم نجاح خلال دقيقتين", "أمر طبيعي دائمًا", "يجب مسح السجل"], ans: 1,
+          exp: "النمط مؤشر يستحق التحقق، وليس دليلًا قاطعًا." },
+        { id: "7-5", type: "mcq", q: "ما دلالة Level=Information بينما Keywords=Audit Failure؟", pts: 3,
+          opts: ["تناقض في السجل", "Level يصف خطورة السجل، Keywords تصنيف نوع التدقيق", "Keywords تعني Information", "Level غير موجود"], ans: 1,
+          exp: "Level يصف الخطورة. Keywords تصنيف تدقيق مستقل." }
+      ]
+    },
+    {
+      id: 8,
+      title: "المحطة 8: إعدادات الحماية وجدار الحماية",
+      unit: "الوحدة 8 — إعدادات الحماية وجدار الحماية",
+      points: 12,
+      desc: "راجع بيانات جدار الحماية.",
+      term: [
+        { cmd: "netsh advfirewall show allprofiles", out: "Domain Profile:\n  Status: ON\n  Inbound: Block, Outbound: Allow\nPrivate Profile:\n  Status: ON\n  Inbound: Block, Outbound: Allow\nPublic Profile:\n  Status: OFF\n  Inbound: Allow, Outbound: Allow" },
+        { cmd: "netsh advfirewall firewall show rule name=all", out: "Rule: Core Networking - DNS (UDP-Out)\n  Enabled: Yes\n  Direction: Out\n  Action: Allow\n\nRule: Example - Custom Web App (TCP-In)\n  Enabled: Yes\n  Direction: In\n  Profiles: Public\n  LocalPort: 8080\n  Action: Allow" }
+      ],
+      tasks: [
+        { id: "8-1", type: "mcq", q: "ما حالة Public Profile؟", pts: 2,
+          opts: ["ON", "OFF", "PAUSED", "DISABLED"], ans: 1,
+          exp: "Public Profile: Status OFF — مؤشر خطر." },
+        { id: "8-2", type: "mcq", q: "ما سياسة الاتصالات الداخلة في Public؟", pts: 2,
+          opts: ["Block", "Allow", "Silent", "Forward"], ans: 1,
+          exp: "Public Inbound: Allow — سياسة مفتوحة." },
+        { id: "8-3", type: "mcq", q: "قاعدة Custom Web App تفتح منفذ 8080 في Public. ما التقييم؟", pts: 3,
+          opts: ["أمر طبيعي دائمًا", "قاعدة تستحق المراجعة لتوسيعها سطح الهجوم في Public", "دليل قاطع على اختراق", "يجب حذفها فورًا"], ans: 1,
+          exp: "فتح منفذ في Public يزيد سطح الهجوم. القاعدة تستحق المراجعة دون حذف فوري." },
+        { id: "8-4", type: "mcq", q: "أي إعداد يستحق أعلى أولوية للمراجعة؟", pts: 3,
+          opts: ["Domain Block Inbound", "Private Block Inbound", "Public OFF مع Allow Inbound", "DNS Out Rule"], ans: 2,
+          exp: "Public OFF + Allow Inbound = أعلى خطر لأنه يعرض الجهاز في الشبكات العامة." },
+        { id: "8-5", type: "text", q: "اكتب اسم ملف التعريف الذي حالته OFF.", pts: 2,
+          keywords: ["public", "public profile"], exp: "Public Profile هو الوحيد الذي حالته OFF." }
+      ]
+    },
+    {
+      id: 9,
+      title: "المحطة 9: المهام المجدولة والاستمرارية",
+      unit: "الوحدة 9 — المهام المجدولة",
+      points: 10,
+      desc: "راجع مهام schtasks.",
+      term: [
+        { cmd: "schtasks /query /v /fo LIST", out: "TaskName: \\Microsoft\\Windows\\Defrag\\ScheduledDefrag\nRun As: SYSTEM\nTask To Run: %windir%\\system32\\defrag.exe\nSchedule: Weekly\n\nTaskName: \\CustomTasks\\WindowsUpdateHelper\nRun As: SYSTEM\nTask To Run: C:\\Users\\Public\\wuhelper.exe\nSchedule: Daily\n\nTaskName: \\Maintenance\\LogRotator\nRun As: SYSTEM\nTask To Run: C:\\Program Files\\LogTools\\rotate.exe\nSchedule: Every 5 minutes" }
+      ],
+      tasks: [
+        { id: "9-1", type: "mcq", q: "أي مهمة تستحق المراجعة لمسارها غير المعتاد؟", pts: 2,
+          opts: ["ScheduledDefrag", "WindowsUpdateHelper", "LogRotator", "لا شيء"], ans: 1,
+          exp: "WindowsUpdateHelper تشغّل C:\\Users\\Public\\wuhelper.exe — مسار مستخدم غير معتاد لحساب SYSTEM." },
+        { id: "9-2", type: "mcq", q: "أي مهمة جدولتها غير معتادة لأداة تدوير سجلات؟", pts: 2,
+          opts: ["ScheduledDefrag — Weekly", "LogRotator — Every 5 minutes", "WindowsUpdateHelper — Daily", "لا شيء"], ans: 1,
+          exp: "جدولة كل 5 دقائق لأداة تدوير سجلات غير معتادة." },
+        { id: "9-3", type: "mcq", q: "ما التقييم الصحيح لمهمة ScheduledDefrag؟", pts: 2,
+          opts: ["مشبوهة لأنها تعمل بحساب SYSTEM", "نظامية معروفة بمسار وإجراء معتادين (مع بقاء التحقق)", "دليل على اختراق", "غير موجودة"], ans: 1,
+          exp: "ScheduledDefrag مهمة نظامية معروفة، ومسارها وإجراؤها معتادان." },
+        { id: "9-4", type: "mcq", q: "غياب سجل تاريخ المهمة يعني بالضرورة أنها لم تعمل.", pts: 2,
+          opts: ["صحيح دائمًا", "خطأ — قد يكون تسجيل التاريخ معطّلًا أو غير متاح", "صحيح في Windows 10 فقط", "لا علاقة له"], ans: 1,
+          exp: "غياب أحداث التاريخ لا يثبت عدم التنفيذ." },
+        { id: "9-5", type: "text", q: "اكتب اسم المهمة التي تشغّل wuhelper.exe.", pts: 2,
+          keywords: ["windowsupdatehelper"], exp: "WindowsUpdateHelper تشغّل C:\\Users\\Public\\wuhelper.exe." }
+      ]
+    },
+    {
+      id: 10,
+      title: "المحطة 10: الأتمتة وPowerShell",
+      unit: "الوحدة 10 — الأتمتة والانتقال إلى PowerShell",
+      points: 12,
+      desc: "راجع مقاطع Batch وPowerShell.",
+      term: [
+        { cmd: "Batch", out: "@echo off\nset STATUS=READY\nif \"%STATUS%\"==\"READY\" echo Proceed\nfor %%I in (alpha beta gamma) do echo Item: %%I" },
+        { cmd: "PowerShell", out: "PS> Get-Process | Where-Object { $_.ProcessName -eq \"notepad\" } | Select-Object ProcessName, Id" }
+      ],
+      tasks: [
+        { id: "10-1", type: "mcq", q: "ماذا يطبع السطر if \"%STATUS%\"==\"READY\" echo Proceed؟", pts: 2,
+          opts: ["لا شيء", "Proceed", "READY", "خطأ"], ans: 1,
+          exp: "الشرط صحيح (STATUS=READY) فيطبع Proceed." },
+        { id: "10-2", type: "mcq", q: "كم سطرًا تطبعه حلقة for %%I in (alpha beta gamma)؟", pts: 2,
+          opts: ["1", "2", "3", "0"], ans: 2,
+          exp: "ثلاثة عناصر → ثلاثة أسطر." },
+        { id: "10-3", type: "mcq", q: "ما وظيفة Where-Object في Pipeline؟", pts: 2,
+          opts: ["اختيار أعمدة", "تصفية الكائنات بشرط", "حساب العدد", "تنسيق الجدول"], ans: 1,
+          exp: "Where-Object يصفّي الكائنات. Select-Object يختار أعمدة." },
+        { id: "10-4", type: "mcq", q: "ما الفرق الجوهري بين CMD وPowerShell؟", pts: 3,
+          opts: ["CMD أسرع دائمًا", "PowerShell يتعامل مع كائنات، CMD مع نصوص", "PowerShell لا يدعم Pipeline", "CMD يحتاج تثبيتًا"], ans: 1,
+          exp: "PowerShell يمرر كائنات، ما يتيح التصفية والاختيار بسهولة أكبر." },
+        { id: "10-5", type: "mcq", q: "لماذا يُعد تشغيل سكربت مجهول المصدر خطرًا؟", pts: 3,
+          opts: ["لأنه يستهلك ذاكرة", "لأنه قد ينفذ أوامر خبيثة أو يعدل النظام دون علمك", "لأنه لا يعمل على Windows 10", "لأنه يبطئ الإنترنت"], ans: 1,
+          exp: "السكربت المجهول قد يحتوي أوامر خبيثة. راجع المحتوى والمصدر والصلاحيات قبل التشغيل." }
+      ]
+    }
   ];
 
+  /* ============================================================
+     الحالة
+     ============================================================ */
   var state = {
     verifiedStudent: null,
     examStarted: false,
     current: 0,
     answers: {},
-    submitted: {}
+    hintsUsed: {},
+    submitted: {},
+    stationScores: {}
   };
 
+  /* ============================================================
+     مراجع DOM
+     ============================================================ */
   var examCodeInput = document.getElementById("examCodeInput");
-  var verifyCodeBtn = document.getElementById("verifyCodeBtn");
+  var studentNumberInput = document.getElementById("studentNumberInput");
+  var verifyStudentBtn = document.getElementById("verifyStudentBtn");
   var startExamBtn = document.getElementById("startExamBtn");
   var gateStatusMsg = document.getElementById("gateStatusMsg");
   var studentPreview = document.getElementById("studentPreview");
-  var previewStudentName = document.getElementById("previewStudentName");
-  var previewStudentGroup = document.getElementById("previewStudentGroup");
+  var previewFullName = document.getElementById("previewFullName");
+  var previewGroupName = document.getElementById("previewGroupName");
+  var previewSyncStatus = document.getElementById("previewSyncStatus");
 
   var examWorkspace = document.getElementById("examWorkspace");
   var bannerStudentName = document.getElementById("bannerStudentName");
-  var bannerStudentGroup = document.getElementById("bannerStudentGroup");
+  var bannerGroupName = document.getElementById("bannerGroupName");
 
   var stationsBar = document.getElementById("stationsBar");
   var stationsContainer = document.getElementById("stationsContainer");
   var progressFill = document.getElementById("progressFill");
   var progressLabel = document.getElementById("progressLabel");
   var resultsBox = document.getElementById("resultsBox");
+  var dbSaveNotice = document.getElementById("dbSaveNotice");
 
-  function esc(value) {
-    return String(value == null ? "" : value)
-      .replace(/&/g, "&")
-      .replace(/</g, "<")
-      .replace(/>/g, ">")
-      .replace(/"/g, """)
-      .replace(/'/g, "'");
+  function esc(s) {
+    return String(s)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
   }
 
   function showGateMsg(type, text) {
     gateStatusMsg.className = "fe-alert " + type;
-    gateStatusMsg.textContent = text;
+    gateStatusMsg.innerHTML = '<span class="icon">ℹ️</span><div>' + esc(text) + '</div>';
     gateStatusMsg.style.display = "flex";
   }
 
-  function resetVerificationState() {
+  /* ============================================================
+     التحقق بالرمز الموحّد والرقم الجامعي وتنشيط زر بدء الاختبار
+     ============================================================ */
+  function normalizeInput(s) {
+    return String(s || "")
+      .replace(/[\u0660-\u0669]/g, function (d) { return String(d.charCodeAt(0) - 0x0660); })
+      .replace(/[\u06F0-\u06F9]/g, function (d) { return String(d.charCodeAt(0) - 0x06F0); })
+      .trim();
+  }
+
+  function resetVerification() {
     startExamBtn.disabled = true;
     studentPreview.style.display = "none";
-    previewStudentName.textContent = "—";
-    previewStudentGroup.textContent = "—";
     state.verifiedStudent = null;
   }
 
-  async function handleVerifyCode() {
-    var code = String(examCodeInput.value || "").trim();
-    resetVerificationState();
+  async function handleVerifyStudent() {
+    var code = normalizeInput(examCodeInput.value);
+    var sn = normalizeInput(studentNumberInput.value);
+    resetVerification();
 
-    if (!code || !sbClient) {
-      showGateMsg("danger", GENERIC_ERROR_MSG);
+    if (!code || !sn) {
+      showGateMsg("warn", "الرجاء إدخال رمز الاختبار والرقم الجامعي.");
+      return;
+    }
+    if (!sbClient) {
+      showGateMsg("danger", "الصفحة غير مهيأة للاتصال بقاعدة البيانات. أبلغ المراقب.");
       return;
     }
 
-    verifyCodeBtn.disabled = true;
-    verifyCodeBtn.textContent = "⏳ جارٍ التحقق...";
+    verifyStudentBtn.disabled = true;
+    verifyStudentBtn.textContent = "⏳ جاري التحقق...";
 
     try {
-      var res = await sbClient.rpc("verify_exam_code", {
+      var res = await sbClient.rpc("verify_exam_session", {
         p_code: code,
-        p_exam_key: EXAM_KEY
+        p_exam_key: EXAM_KEY,
+        p_student_number: sn
       });
+      if (res.error) throw res.error;
 
-      if (res.error) {
-        showGateMsg("danger", GENERIC_ERROR_MSG);
-        return;
-      }
-
-      var row = Array.isArray(res.data) ? res.data[0] : res.data;
-      if (!row || !row.student_name) {
-        showGateMsg("danger", GENERIC_ERROR_MSG);
-        return;
-      }
-
-      var studentName = String(row.student_name).trim();
-      var studentGroup = row.student_group != null && String(row.student_group).trim() !== ""
-        ? String(row.student_group).trim()
-        : "—";
-
-      if (!studentName) {
-        showGateMsg("danger", GENERIC_ERROR_MSG);
+      var row = res.data && res.data[0];
+      if (!row || row.out_status !== "ok") {
+        if (row && row.out_status === "locked") {
+          showGateMsg("danger", "تم إيقاف التحقق مؤقتًا. راجع المراقب.");
+        } else {
+          showGateMsg("danger", "تعذّر التحقق. تأكد من رمز الاختبار والرقم الجامعي، أو راجع المراقب.");
+        }
         return;
       }
 
       state.verifiedStudent = {
-        student_name: studentName,
-        student_group: studentGroup
+        full_name: row.out_student_name,
+        group_name: row.out_student_group || "غير محدد",
+        already_submitted: !!row.out_already_submitted
       };
 
-      previewStudentName.textContent = studentName;
-      previewStudentGroup.textContent = studentGroup;
+      previewFullName.textContent = state.verifiedStudent.full_name;
+      previewGroupName.textContent = state.verifiedStudent.group_name;
       studentPreview.style.display = "grid";
+
+      if (state.verifiedStudent.already_submitted) {
+        previewSyncStatus.textContent = "سُجّلت نتيجتك مسبقًا";
+        showGateMsg("warn", "سُجّلت نتيجة هذا الطالب مسبقًا، ولا يمكن بدء الاختبار مرة أخرى. راجع المراقب.");
+        return;
+      }
+
+      previewSyncStatus.textContent = "جاهز لبدء الاختبار";
       startExamBtn.disabled = false;
-      showGateMsg("success", "تم التحقق من الرمز بنجاح. اضغط على «بدء الاختبار».");
-    } catch (_) {
-      showGateMsg("danger", GENERIC_ERROR_MSG);
+      showGateMsg("success", "تم التحقق بنجاح. اضغط على «بدء الاختبار» للانتقال إلى المحطات.");
+    } catch (err) {
+      showGateMsg("danger", "تعذّر الاتصال بالخادم. حاول مرة أخرى أو راجع المراقب.");
     } finally {
-      verifyCodeBtn.disabled = false;
-      verifyCodeBtn.textContent = "🔍 التحقق من الرمز";
+      verifyStudentBtn.disabled = false;
+      verifyStudentBtn.textContent = "🔍 التحقق";
     }
   }
 
   function handleStartExam() {
-    if (!state.verifiedStudent || startExamBtn.disabled) return;
+    if (!state.verifiedStudent || state.verifiedStudent.already_submitted) {
+      startExamBtn.disabled = true;
+      return;
+    }
     state.examStarted = true;
-    bannerStudentName.textContent = state.verifiedStudent.student_name;
-    bannerStudentGroup.textContent = state.verifiedStudent.student_group;
+    bannerStudentName.textContent = state.verifiedStudent.full_name;
+    bannerGroupName.textContent = state.verifiedStudent.group_name;
     examWorkspace.classList.add("active");
     renderAll();
-    try { examWorkspace.scrollIntoView({ behavior: "smooth" }); } catch (_) { examWorkspace.scrollIntoView(); }
+    try { examWorkspace.scrollIntoView({ behavior: "smooth" }); } catch (e) { examWorkspace.scrollIntoView(); }
   }
 
-  verifyCodeBtn.addEventListener("click", handleVerifyCode);
-  startExamBtn.addEventListener("click", handleStartExam);
-  examCodeInput.addEventListener("input", function () {
-    if (state.examStarted) return;
-    resetVerificationState();
-    gateStatusMsg.style.display = "none";
-  });
-  examCodeInput.addEventListener("keydown", function (event) {
-    if (event.key === "Enter") {
-      event.preventDefault();
-      handleVerifyCode();
-    }
+  if (verifyStudentBtn) verifyStudentBtn.addEventListener("click", handleVerifyStudent);
+  if (startExamBtn) startExamBtn.addEventListener("click", handleStartExam);
+  [examCodeInput, studentNumberInput].forEach(function (inp) {
+    if (!inp) return;
+    inp.addEventListener("input", resetVerification);
+    inp.addEventListener("keydown", function (e) {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        handleVerifyStudent();
+      }
+    });
   });
 
+  /* ============================================================
+     بناء أزرار المحطات
+     ============================================================ */
   function buildStationsBar() {
+    if (!stationsBar) return;
     stationsBar.innerHTML = "";
-    STATIONS.forEach(function (station, index) {
-      var button = document.createElement("button");
-      button.type = "button";
-      button.className = "station-pill";
-      if (index === state.current) button.classList.add("active");
-      if (state.submitted[station.id]) button.classList.add("done");
-      button.textContent = "المحطة " + station.id;
-      button.addEventListener("click", function () {
-        state.current = index;
+    STATIONS.forEach(function (st, i) {
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "station-pill";
+      if (i === state.current) btn.classList.add("active");
+      if (state.submitted[st.id]) btn.classList.add("done");
+      btn.textContent = "المحطة " + st.id;
+      btn.addEventListener("click", function () {
+        state.current = i;
         renderAll();
       });
-      stationsBar.appendChild(button);
+      stationsBar.appendChild(btn);
     });
   }
 
-  function renderStation(station, index) {
+  /* ============================================================
+     بناء محتوى محطة
+     ============================================================ */
+  function renderStation(st, idx) {
     var card = document.createElement("div");
-    card.className = "station-box" + (index === state.current ? " active" : "");
-    card.setAttribute("data-station-id", station.id);
+    card.className = "station-box";
+    if (idx === state.current) card.classList.add("active");
+    card.setAttribute("data-station-id", st.id);
 
     var header = document.createElement("div");
     header.innerHTML =
-      "<h3>" + esc(station.title) + "</h3>" +
-      "<div class=\"station-sub\">" + esc(station.unit) + " · " + station.points + " درجة</div>" +
-      "<div class=\"station-desc\">" + esc(station.desc) + "</div>";
+      '<h3>' + esc(st.title) + '</h3>' +
+      '<div class="station-sub">' + esc(st.unit) + ' · ' + st.points + ' درجة</div>' +
+      '<div class="station-desc">' + esc(st.desc) + '</div>';
     card.appendChild(header);
 
-    if (station.term && station.term.length) {
-      var terminal = document.createElement("div");
-      terminal.className = "term-wrap";
-      var terminalHead = document.createElement("div");
-      terminalHead.className = "term-head";
-      terminalHead.textContent = "WIN-LAB-01 — CMD";
-      var terminalBody = document.createElement("div");
-      terminalBody.className = "term-body";
-      station.term.forEach(function (item) {
+    if (st.term && st.term.length) {
+      var term = document.createElement("div");
+      term.className = "term-wrap";
+      var head = document.createElement("div");
+      head.className = "term-head";
+      head.textContent = "WIN-LAB-01 — CMD";
+      var body = document.createElement("div");
+      body.className = "term-body";
+      st.term.forEach(function (t) {
         var block = document.createElement("div");
-        block.innerHTML = '<span class="p">C:\\></span> ' + esc(item.cmd) + '<span class="c">' + esc(item.out) + '</span>';
-        terminalBody.appendChild(block);
+        block.innerHTML =
+          '<span class="p">C:\\></span> ' + esc(t.cmd) +
+          '<span class="c">' + esc(t.out) + '</span>';
+        body.appendChild(block);
       });
-      terminal.appendChild(terminalHead);
-      terminal.appendChild(terminalBody);
-      card.appendChild(terminal);
+      term.appendChild(head);
+      term.appendChild(body);
+      card.appendChild(term);
     }
 
-    station.tasks.forEach(function (task, taskIndex) {
+    st.tasks.forEach(function (task, tIdx) {
       var taskEl = document.createElement("div");
       taskEl.className = "task";
+      taskEl.setAttribute("data-task-id", task.id);
 
       var taskHead = document.createElement("div");
       taskHead.className = "task-head";
-      taskHead.innerHTML = '<span class="task-num">مهمة ' + (taskIndex + 1) + '</span><span class="task-points">' + task.pts + ' درجة</span>';
+      taskHead.innerHTML =
+        '<span class="task-num">مهمة ' + (tIdx + 1) + '</span>' +
+        '<span class="task-points">' + task.pts + ' درجة</span>';
       taskEl.appendChild(taskHead);
 
-      var question = document.createElement("div");
-      question.className = "task-q";
-      question.textContent = task.q;
-      taskEl.appendChild(question);
+      var qEl = document.createElement("div");
+      qEl.className = "task-q";
+      qEl.textContent = task.q;
+      taskEl.appendChild(qEl);
 
       if (task.type === "mcq") {
-        var options = document.createElement("div");
-        options.className = "task-opts";
-        task.opts.forEach(function (option, optionIndex) {
-          var button = document.createElement("button");
-          button.type = "button";
-          button.className = "task-opt";
-          if (state.answers[task.id] === optionIndex) button.classList.add("selected");
-          button.disabled = !!state.submitted[station.id];
-          button.innerHTML = '<span class="key">' + String.fromCharCode(65 + optionIndex) + '</span><span>' + esc(option) + '</span>';
-          button.addEventListener("click", function () {
-            if (state.submitted[station.id]) return;
-            state.answers[task.id] = optionIndex;
-            Array.prototype.forEach.call(options.querySelectorAll(".task-opt"), function (other) {
-              other.classList.remove("selected");
-            });
-            button.classList.add("selected");
-          });
-          options.appendChild(button);
+        var opts = document.createElement("div");
+        opts.className = "task-opts";
+        task.opts.forEach(function (opt, oIdx) {
+          var btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "task-opt";
+          btn.setAttribute("data-opt-index", oIdx);
+          btn.innerHTML =
+            '<span class="key">' + String.fromCharCode(65 + oIdx) + '</span>' +
+            '<span>' + esc(opt) + '</span>';
+          if (state.answers[task.id] === oIdx) btn.classList.add("selected");
+          if (state.submitted[st.id]) {
+            btn.classList.add("selected");
+            if (oIdx === task.ans) btn.classList.add("correct");
+            else if (state.answers[task.id] === oIdx) btn.classList.add("wrong");
+            btn.disabled = true;
+          } else {
+            btn.addEventListener("click", (function (oIdxLocal) {
+              return function () {
+                state.answers[task.id] = oIdxLocal;
+                var siblings = opts.querySelectorAll(".task-opt");
+                for (var s = 0; s < siblings.length; s++) {
+                  siblings[s].classList.remove("selected");
+                }
+                btn.classList.add("selected");
+              };
+            })(oIdx));
+          }
+          opts.appendChild(btn);
         });
-        taskEl.appendChild(options);
-      } else {
+        taskEl.appendChild(opts);
+      } else if (task.type === "text") {
         var input = document.createElement("input");
         input.type = "text";
         input.placeholder = "اكتب الإجابة هنا...";
         input.value = state.answers[task.id] || "";
-        input.disabled = !!state.submitted[station.id];
-        input.addEventListener("input", function (event) {
-          if (!state.submitted[station.id]) state.answers[task.id] = event.target.value;
-        });
+        if (state.submitted[st.id]) input.disabled = true;
+        else {
+          input.addEventListener("input", (function (taskIdLocal) {
+            return function (e) {
+              state.answers[taskIdLocal] = e.target.value;
+            };
+          })(task.id));
+        }
         taskEl.appendChild(input);
       }
+
+      var hintBtn = document.createElement("button");
+      hintBtn.type = "button";
+      hintBtn.className = "fe-btn hint";
+      hintBtn.style.marginTop = "8px";
+      hintBtn.style.fontSize = ".8rem";
+      if (state.hintsUsed[task.id]) {
+        hintBtn.textContent = "💡 تم استخدام التلميح";
+        hintBtn.disabled = true;
+      } else if (state.submitted[st.id]) {
+        hintBtn.textContent = "💡 التلميح غير متاح بعد التسليم";
+        hintBtn.disabled = true;
+      } else {
+        hintBtn.textContent = "💡 تلميح (-0.5 درجة)";
+        hintBtn.addEventListener("click", (function (taskIdLocal, btnLocal) {
+          return function () {
+            if (state.hintsUsed[taskIdLocal]) return;
+            if (window.confirm("سيتم خصم 0.5 درجة من درجة هذه المهمة. هل تريد المتابعة؟")) {
+              state.hintsUsed[taskIdLocal] = true;
+              btnLocal.textContent = "💡 تم استخدام التلميح";
+              btnLocal.disabled = true;
+            }
+          };
+        })(task.id, hintBtn));
+      }
+      taskEl.appendChild(hintBtn);
 
       card.appendChild(taskEl);
     });
@@ -686,71 +1090,253 @@
     var controls = document.createElement("div");
     controls.className = "station-controls";
 
-    var previous = document.createElement("button");
-    previous.type = "button";
-    previous.className = "fe-btn ghost";
-    previous.textContent = "← السابق";
-    previous.disabled = index === 0;
-    previous.addEventListener("click", function () {
+    var prevBtn = document.createElement("button");
+    prevBtn.type = "button";
+    prevBtn.className = "fe-btn ghost";
+    prevBtn.textContent = "← السابق";
+    prevBtn.disabled = (state.current === 0);
+    prevBtn.addEventListener("click", function () {
       if (state.current > 0) { state.current--; renderAll(); }
     });
 
-    var submit = document.createElement("button");
-    submit.type = "button";
-    submit.className = "fe-btn primary";
-    submit.textContent = state.submitted[station.id] ? "✓ تم تأكيد المحطة" : "✓ تأكيد المحطة";
-    submit.disabled = !!state.submitted[station.id];
-    submit.addEventListener("click", function () {
-      state.submitted[station.id] = true;
-      renderAll();
-    });
+    var submitBtn = document.createElement("button");
+    submitBtn.type = "button";
+    submitBtn.className = "fe-btn primary";
+    submitBtn.textContent = state.submitted[st.id] ? "✓ تم التسليم" : "✓ تسليم المحطة";
+    submitBtn.disabled = !!state.submitted[st.id];
+    submitBtn.addEventListener("click", function () { submitStation(st); });
 
-    var next = document.createElement("button");
-    next.type = "button";
-    next.className = "fe-btn primary";
-    next.textContent = "التالي →";
-    next.disabled = index === STATIONS.length - 1;
-    next.addEventListener("click", function () {
+    var nextBtn = document.createElement("button");
+    nextBtn.type = "button";
+    nextBtn.className = "fe-btn primary";
+    nextBtn.textContent = "التالي →";
+    nextBtn.disabled = (state.current === STATIONS.length - 1);
+    nextBtn.addEventListener("click", function () {
       if (state.current < STATIONS.length - 1) { state.current++; renderAll(); }
     });
 
-    controls.appendChild(previous);
-    controls.appendChild(submit);
-    controls.appendChild(next);
+    controls.appendChild(prevBtn);
+    controls.appendChild(submitBtn);
+    controls.appendChild(nextBtn);
     card.appendChild(controls);
 
-    if (state.submitted[station.id]) {
-      var feedback = document.createElement("div");
-      feedback.className = "feedback-box show ok";
-      feedback.textContent = "تم تثبيت إجابات هذه المحطة محليًا في الجلسة.";
-      card.appendChild(feedback);
-    }
+    var fb = document.createElement("div");
+    fb.className = "feedback-box";
+    fb.setAttribute("data-fb-for", st.id);
+    card.appendChild(fb);
 
     return card;
   }
 
+  /* ============================================================
+     تسليم محطة ورصد درجتها في قاعدة البيانات
+     ============================================================ */
+  async function submitStation(st) {
+    var earned = 0;
+    var total = 0;
+    var hintsCount = 0;
+    var feedback = [];
+    var answersSnap = {};
+
+    st.tasks.forEach(function (task) {
+      total += task.pts;
+      var correct = false;
+      var userAns = state.answers[task.id];
+      answersSnap[task.id] = userAns !== undefined ? userAns : null;
+
+      if (task.type === "mcq") {
+        correct = (userAns === task.ans);
+      } else if (task.type === "text") {
+        var ansStr = String(userAns || "").toLowerCase().trim();
+        if (ansStr.length) {
+          for (var k = 0; k < task.keywords.length; k++) {
+            if (ansStr.indexOf(task.keywords[k].toLowerCase()) !== -1) {
+              correct = true;
+              break;
+            }
+          }
+        }
+      }
+
+      var pts = correct ? task.pts : 0;
+      if (state.hintsUsed[task.id]) {
+        hintsCount++;
+        pts = Math.max(0, pts - 0.5);
+      }
+      earned += pts;
+
+      feedback.push({
+        id: task.id,
+        correct: correct,
+        earned: pts,
+        pts: task.pts,
+        exp: task.exp
+      });
+    });
+
+    state.stationScores[st.id] = { earned: earned, total: total };
+    state.submitted[st.id] = true;
+
+    var fbBox = document.querySelector('[data-fb-for="' + st.id + '"]');
+    if (fbBox) {
+      fbBox.className = "feedback-box show " + (earned === total ? "ok" : "bad");
+      var html = '<div class="fb-title">' +
+        (earned === total ? "✓ أداء كامل" : "ℹ️ نتائج المحطة") +
+        ' — ' + earned.toFixed(1) + ' / ' + total + '</div>';
+      feedback.forEach(function (f) {
+        html += '<p style="margin:4px 0;font-size:.85rem">' +
+          (f.correct ? "✅" : "❌") + " المهمة " + f.id + ": " +
+          f.earned.toFixed(1) + " / " + f.pts +
+          (f.exp ? '<br><span style="font-size:.8rem;opacity:.85">' + esc(f.exp) + '</span>' : '') +
+          '</p>';
+      });
+      fbBox.innerHTML = html;
+    }
+
+    renderAll();
+  }
+
+  /* ============================================================
+     رسم كامل
+     ============================================================ */
   function renderAll() {
     if (!state.examStarted) return;
     buildStationsBar();
-    stationsContainer.innerHTML = "";
-    STATIONS.forEach(function (station, index) {
-      stationsContainer.appendChild(renderStation(station, index));
-    });
+    if (stationsContainer) {
+      stationsContainer.innerHTML = "";
+      STATIONS.forEach(function (st, i) {
+        stationsContainer.appendChild(renderStation(st, i));
+      });
+    }
 
-    var done = Object.keys(state.submitted).filter(function (id) { return state.submitted[id]; }).length;
-    progressFill.style.width = (done / STATIONS.length * 100) + "%";
-    progressLabel.textContent = done + " / " + STATIONS.length + " محطة مكتملة";
+    var done = 0;
+    for (var k in state.submitted) {
+      if (state.submitted[k]) done++;
+    }
+    if (progressFill) progressFill.style.width = (done / STATIONS.length * 100) + "%";
+    if (progressLabel) progressLabel.textContent = done + " / " + STATIONS.length + " محطة مكتملة";
 
     if (done === STATIONS.length) {
-      resultsBox.classList.add("active");
-      document.getElementById("resultsSummary").textContent =
-        "تم إكمال جميع المحطات العشر للطالب " + state.verifiedStudent.student_name +
-        " (" + state.verifiedStudent.student_group + ").";
-    } else {
-      resultsBox.classList.remove("active");
+      showResults();
     }
   }
 
+  /* ============================================================
+     صفحة النتائج النهائية ورصدها في قاعدة البيانات
+     ============================================================ */
+  async function showResults() {
+    var totalEarned = 0;
+    var totalPts = 0;
+    var correctCount = 0;
+    var wrongCount = 0;
+    var details = [];
+
+    STATIONS.forEach(function (st) {
+      var sc = state.stationScores[st.id] || { earned: 0, total: st.points };
+      totalEarned += sc.earned;
+      totalPts += sc.total;
+      details.push({
+        id: st.id,
+        title: st.title,
+        earned: sc.earned,
+        total: sc.total,
+        pct: Math.round(sc.earned / sc.total * 100)
+      });
+      st.tasks.forEach(function (task) {
+        var userAns = state.answers[task.id];
+        var correct = false;
+        if (task.type === "mcq") correct = (userAns === task.ans);
+        else if (task.type === "text") {
+          var s = String(userAns || "").toLowerCase().trim();
+          if (s.length) {
+            for (var k = 0; k < task.keywords.length; k++) {
+              if (s.indexOf(task.keywords[k].toLowerCase()) !== -1) { correct = true; break; }
+            }
+          }
+        }
+        if (correct) correctCount++;
+        else wrongCount++;
+      });
+    });
+
+    var pct = Math.round(totalEarned / totalPts * 100);
+
+    document.getElementById("finalScore").textContent = totalEarned.toFixed(1) + " / " + totalPts;
+    document.getElementById("finalPct").textContent = pct + "%";
+
+    var gradeBadge = document.getElementById("finalGrade");
+    var grade, gradeClass;
+    if (pct >= 90) { grade = "ممتاز"; gradeClass = "grade-excellent"; }
+    else if (pct >= 80) { grade = "جيد جدًا"; gradeClass = "grade-vgood"; }
+    else if (pct >= 70) { grade = "جيد"; gradeClass = "grade-good"; }
+    else if (pct >= 60) { grade = "مقبول"; gradeClass = "grade-pass"; }
+    else { grade = "يحتاج إلى مراجعة"; gradeClass = "grade-fail"; }
+    gradeBadge.textContent = grade;
+    gradeBadge.className = "grade-badge " + gradeClass;
+
+    var best = details[0];
+    var worst = details[0];
+    details.forEach(function (d) {
+      if (d.pct > best.pct) best = d;
+      if (d.pct < worst.pct) worst = d;
+    });
+
+    var studentMetaLine = state.verifiedStudent
+      ? "<p><strong>الطالب:</strong> " + esc(state.verifiedStudent.full_name) +
+        " · <strong>المجموعة:</strong> " + esc(state.verifiedStudent.group_name) +
+        "</p>"
+      : "";
+
+    document.getElementById("resultsSummary").innerHTML =
+      studentMetaLine +
+      "<p><strong>المهام الصحيحة:</strong> " + correctCount + " · <strong>الخاطئة:</strong> " + wrongCount + "</p>" +
+      "<p><strong>أقوى محطة:</strong> " + esc(best.title) + " (" + best.pct + "%)</p>" +
+      "<p><strong>محطة تحتاج مراجعة:</strong> " + esc(worst.title) + " (" + worst.pct + "%)</p>" +
+      "<p><strong>التوصية:</strong> " + (pct >= 80 ? "راجع المحطات ذات الأداء الأدنى لتقوية الفهم." : "أعد مراجعة الوحدات المرتبطة بالمحطات الأضعف قبل المحاولة مرة أخرى.") + "</p>";
+
+    var resultsHtml = "";
+    details.forEach(function (s) {
+      resultsHtml +=
+        '<div class="result-row">' +
+          '<span class="num">' + s.id + '</span>' +
+          '<span class="lbl">' + esc(s.title) + '</span>' +
+          '<span class="' + (s.pct >= 60 ? "score-ok" : "score-bad") + '">' +
+            s.earned.toFixed(1) + " / " + s.total + " (" + s.pct + "%)" +
+          '</span>' +
+        '</div>';
+    });
+    document.getElementById("stationsResults").innerHTML = resultsHtml;
+
+    dbSaveNotice.className = "fe-alert info";
+    dbSaveNotice.innerHTML = '<span class="icon">📋</span><div>انتهى الاختبار. <strong>أبقِ هذه الشاشة ظاهرة وأرِها للمراقب</strong> ليعتمد درجتك ويسجّلها. لا تُحفظ النتيجة تلقائيًا من هذه الصفحة.</div>';
+    dbSaveNotice.style.display = "flex";
+
+    resultsBox.classList.add("active");
+    try { resultsBox.scrollIntoView({ behavior: "smooth" }); } catch (e) { resultsBox.scrollIntoView(); }
+  }
+
+  /* ============================================================
+     إعادة الاختبار
+     ============================================================ */
+  var retryBtn = document.getElementById("retryBtn");
+  if (retryBtn) {
+    retryBtn.addEventListener("click", function () {
+      if (!window.confirm("هل تريد إعادة الاختبار من البداية؟ سيتم مسح جميع الإجابات.")) return;
+      state.current = 0;
+      state.answers = {};
+      state.hintsUsed = {};
+      state.submitted = {};
+      state.stationScores = {};
+      dbSaveNotice.style.display = "none";
+      resultsBox.classList.remove("active");
+      renderAll();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    });
+  }
+
+  /* ============================================================
+     قائمة الجوال + الوضع الليلي
+     ============================================================ */
   (function () {
     var navToggle = document.getElementById("navToggle");
     var navLinks = document.getElementById("navLinks");
@@ -763,7 +1349,7 @@
     var themeBtn = document.getElementById("themeToggle");
     if (themeBtn) {
       var saved = null;
-      try { saved = localStorage.getItem("fe-theme"); } catch (_) {}
+      try { saved = localStorage.getItem("fe-theme"); } catch (e) {}
       if (saved === "dark") {
         document.body.classList.add("dark-mode");
         themeBtn.textContent = "☀️ الوضع النهاري";
@@ -771,7 +1357,7 @@
       themeBtn.addEventListener("click", function () {
         var isDark = document.body.classList.toggle("dark-mode");
         themeBtn.textContent = isDark ? "☀️ الوضع النهاري" : "🌙 الوضع الليلي";
-        try { localStorage.setItem("fe-theme", isDark ? "dark" : "light"); } catch (_) {}
+        try { localStorage.setItem("fe-theme", isDark ? "dark" : "light"); } catch (e) {}
       });
     }
   })();
@@ -780,5 +1366,3 @@
 
 </body>
 </html>
-
-
