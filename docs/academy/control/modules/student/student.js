@@ -116,7 +116,7 @@ async function loadProfile(supabase, userId) {
 async function loadEnrollments(supabase, userId) {
   const { data, error } = await supabase
     .from("enrollments")
-    .select("course_id, completion_status, completion_percentage")
+    .select("course_id, group_id, completion_status, completion_percentage")
     .eq("user_id", userId);
 
   if (error) throw error;
@@ -184,6 +184,131 @@ function updateIdentity(root, profile, user, profileState) {
     if (small) small.textContent = profileState.learnerLabel;
   }
   return name;
+}
+async function loadStudentSessions(supabase, enrollments) {
+  const courseIds = [...new Set(
+    enrollments.map(item => item.course_id).filter(Boolean)
+  )];
+  if (!courseIds.length) return [];
+
+  const { data, error } = await supabase
+    .from("class_sessions")
+    .select("session_id, course_id, title, starts_at, ends_at, timezone, location, status, group_id")
+    .in("course_id", courseIds)
+    .order("starts_at", { ascending: true });
+
+  if (error) throw error;
+  return Array.isArray(data) ? data : [];
+}
+
+async function loadStudentAttendance(supabase, userId) {
+  const { data, error } = await supabase
+    .from("attendance_records")
+    .select("attendance_id, session_id, status, recorded_at")
+    .eq("user_id", userId)
+    .order("recorded_at", { ascending: false });
+
+  if (error) throw error;
+  return Array.isArray(data) ? data : [];
+}
+
+function renderAttendanceSummary(root, sessions, attendanceRecords, sessionsError, attendanceError) {
+  const view = root.querySelector('[data-view-panel="schedule"]');
+  if (!view) return;
+
+  const sessionList = view.querySelector("[data-session-list]");
+  if (sessionList) {
+    sessionList.replaceChildren();
+    if (sessionsError) {
+      const message = el("p", "subhead", "تعذر تحميل الجلسات التدريبية حالياً.");
+      sessionList.append(message);
+    } else if (!sessions.length) {
+      sessionList.append(el("p", "subhead", "لا توجد جلسات تدريبية مرتبطة بتسجيلاتك حالياً."));
+    } else {
+      const attendanceBySession = new Map(attendanceRecords.map(record => [record.session_id, record]));
+      const sessionLabels = { scheduled: "مجدولة", completed: "منعقدة", cancelled: "ملغاة" };
+      const attendanceLabels = { present: "حاضر", absent: "غائب", late: "متأخر", excused: "بعذر" };
+
+      sessions.forEach(session => {
+        const row = el("div", "health-row");
+        const details = document.createElement("div");
+        const title = el("strong", "", valueOr(session.title, "جلسة تدريبية"));
+        const meta = document.createElement("small");
+        const timezone = session.timezone || "Asia/Riyadh";
+        const start = session.starts_at ? new Date(session.starts_at) : null;
+        let dateText = "الموعد غير محدد";
+
+        if (start && !Number.isNaN(start.getTime())) {
+          try {
+            const date = new Intl.DateTimeFormat("ar-SA", { dateStyle: "full", timeZone: timezone }).format(start);
+            const startTime = new Intl.DateTimeFormat("ar-SA", { hour: "2-digit", minute: "2-digit", timeZone: timezone }).format(start);
+            const end = session.ends_at ? new Date(session.ends_at) : null;
+            const endTime = end && !Number.isNaN(end.getTime())
+              ? new Intl.DateTimeFormat("ar-SA", { hour: "2-digit", minute: "2-digit", timeZone: timezone }).format(end)
+              : "";
+            dateText = `${date} — ${startTime}${endTime ? ` إلى ${endTime}` : ""}`;
+          } catch {
+            dateText = "تعذر تنسيق موعد الجلسة";
+          }
+        }
+
+        const attendance = attendanceBySession.get(session.session_id);
+        const attendanceText = attendanceError
+          ? "تعذر تحميل سجل الحضور"
+          : attendance
+            ? (attendanceLabels[attendance.status] || "حالة حضور مسجلة")
+            : "لا يوجد سجل حضور";
+        const sessionText = sessionLabels[session.status] || "حالة الجلسة غير محددة";
+
+        meta.textContent = `${dateText} — ${sessionText} — الحضور: ${attendanceText}`;
+        details.append(title, meta);
+        row.append(details);
+        sessionList.append(row);
+      });
+    }
+  }
+  const card = [...view.querySelectorAll("section.card")].find(section =>
+    [...section.querySelectorAll("h2")].some(h => h.textContent.trim() === "الدرجات والحضور")
+  );
+  if (!card) return;
+
+  const tag = card.querySelector(".tag");
+  const subhead = card.querySelector(".subhead");
+  if (tag) tag.textContent = (sessionsError || attendanceError) ? "تعذر التحميل" :
+    attendanceRecords.length ? "سجل الحضور" : "لا توجد سجلات";
+
+  if (subhead) {
+    subhead.textContent = "الدرجات غير متاحة حالياً؛ ملخص الحضور أدناه مأخوذ من السجل الأكاديمي المرتبط بحسابك.";
+  }
+
+  card.querySelector("[data-cp-attendance-summary]")?.remove();
+  const summary = document.createElement("div");
+  summary.dataset.cpAttendanceSummary = "1";
+  summary.className = "subhead";
+
+  const message = document.createElement("p");
+
+  if (sessionsError) {
+    message.textContent = "تعذر تحميل جدول الجلسات حالياً. حاول لاحقاً.";
+  } else if (attendanceError) {
+    message.textContent = "تعذر تحميل سجل الحضور حالياً. حاول لاحقاً.";
+  } else if (!attendanceRecords.length) {
+    message.textContent = sessions.length
+      ? "لا توجد سجلات حضور مرتبطة بحسابك حتى الآن."
+      : "لا توجد جلسات أو سجلات حضور مرتبطة بحسابك حالياً.";
+  } else {
+    const counts = { present: 0, absent: 0, late: 0, excused: 0 };
+    attendanceRecords.forEach(record => {
+      if (Object.prototype.hasOwnProperty.call(counts, record.status)) {
+        counts[record.status]++;
+      }
+    });
+    message.textContent =
+      `إجمالي السجلات: ${attendanceRecords.length} — حاضر: ${counts.present} — غائب: ${counts.absent} — متأخر: ${counts.late} — بعذر: ${counts.excused}`;
+  }
+
+  summary.append(message);
+  card.append(summary);
 }
 function renderProfile(root, profile, user, profileError, profileState) {
   const view = root.querySelector('[data-view-panel="profile"]');
@@ -382,11 +507,15 @@ export async function init({ supabase, root, role }) {
   const user = authData?.user;
   if (!user) throw new Error("لا توجد جلسة طالب نشطة.");
 
-  let profile = null, enrollments = [], profileError = null, enrollmentError = null;
+  let profile = null, enrollments = [], sessions = [], attendanceRecords = [], profileError = null, enrollmentError = null, sessionsError = null, attendanceError = null;
   try { profile = await loadProfile(supabase, user.id); }
   catch (error) { profileError = error; console.error("Student profile load failed:", error); }
   try { enrollments = await loadEnrollments(supabase, user.id); }
   catch (error) { enrollmentError = error; console.error("Student enrollments load failed:", error); }
+  try { sessions = await loadStudentSessions(supabase, enrollments); }
+  catch (error) { sessionsError = error; console.error("Student sessions load failed:", error); }
+  try { attendanceRecords = await loadStudentAttendance(supabase, user.id); }
+  catch (error) { attendanceError = error; console.error("Student attendance load failed:", error); }
 
   ensureStylesheet();
   document.body.classList.add("cp-student-dashboard-active");
@@ -402,7 +531,8 @@ export async function init({ supabase, root, role }) {
   updateOverview(root, profile, profileState, enrollments, profileError, enrollmentError);
   renderProfile(root, profile, user, profileError, profileState);
   renderEnrollments(root, enrollments, enrollmentError);
-  bindStudentDashboard();
+  renderAttendanceSummary(root, sessions, attendanceRecords, sessionsError, attendanceError);
+  bindStudentDashboard({ sessions, sessionsError });
   await bindStudentNotifications({ supabase, root, userId: user.id });
   wireLogout(supabase, root);
   root.dataset.cpStudentMounted = "1";

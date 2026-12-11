@@ -1,5 +1,5 @@
 /** سلوك لوحة الطالب — من المرجع المعتمد (P0.5) */
-export function bindStudentDashboard() {
+export function bindStudentDashboard({ sessions = [], sessionsError = null } = {}) {
 
       const navButtons = [...document.querySelectorAll('.nav-item[data-view]')];
       const views = [...document.querySelectorAll('[data-view-panel]')];
@@ -76,19 +76,37 @@ export function bindStudentDashboard() {
         }
       });
 
-      // تقويم توضيحي بلا أحداث أو مواعيد مزعومة.
+      // تقويم الطالب مع علامات الجلسات الفعلية من قاعدة البيانات.
       const months = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
       let calendarCursor = new Date();
       const monthName = document.getElementById('month-name');
       const calendarDays = document.getElementById('calendar-days');
       const secondaryLabels = [...document.querySelectorAll('[data-month-label]')];
       const secondaryDays = [...document.querySelectorAll('[data-calendar-days]')];
+      const sessionDays = new Map();
+      for (const session of sessions) {
+        if (!session?.starts_at || session.status === "cancelled") continue;
+        const date = new Date(session.starts_at);
+        if (Number.isNaN(date.getTime())) continue;
+
+        try {
+          const parts = new Intl.DateTimeFormat("en-CA", {
+            timeZone: session.timezone || "Asia/Riyadh",
+            year: "numeric", month: "2-digit", day: "2-digit"
+          }).formatToParts(date);
+          const part = type => parts.find(item => item.type === type)?.value;
+          const key = `${part("year")}-${part("month")}-${part("day")}`;
+          sessionDays.set(key, (sessionDays.get(key) || 0) + 1);
+        } catch (error) {
+          console.warn("Student session date could not be formatted:", error);
+        }
+      }
       function renderCalendar(label, target) {
         const year = calendarCursor.getFullYear();
         const month = calendarCursor.getMonth();
         const firstDay = new Date(year, month, 1).getDay();
         const count = new Date(year, month + 1, 0).getDate();
-        label.textContent = `${months[month]} ${year}`;
+        label.textContent = sessionsError ? `تعذر تحميل الجلسات — ${months[month]} ${year}` : `${months[month]} ${year}`;
         target.replaceChildren();
         for (let blank = 0; blank < firstDay; blank++) {
           const cell = document.createElement('span');
@@ -101,6 +119,18 @@ export function bindStudentDashboard() {
           cell.className = 'day';
           cell.textContent = String(day);
           cell.setAttribute('aria-label', `${day} ${months[month]} ${year}`);
+          const dayKey = `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+          const sessionCount = sessionDays.get(dayKey) || 0;
+          if (sessionCount) {
+            cell.classList.add("has-session");
+            cell.title = `عدد الجلسات: ${sessionCount}`;
+            cell.setAttribute("aria-label", `${day} ${months[month]} ${year}، ${sessionCount} جلسة تدريبية`);
+            cell.style.position = "relative";
+            const marker = document.createElement("span");
+            marker.setAttribute("aria-hidden", "true");
+            marker.style.cssText = "position:absolute;width:6px;height:6px;border-radius:50%;background:#2878c8;bottom:3px;left:50%;transform:translateX(-50%);";
+            cell.appendChild(marker);
+          }
           if (day === new Date().getDate() && month === new Date().getMonth() && year === new Date().getFullYear()) {
             cell.classList.add('today');
             cell.setAttribute('aria-current', 'date');
