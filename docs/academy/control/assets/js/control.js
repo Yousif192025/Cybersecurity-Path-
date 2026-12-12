@@ -4,6 +4,8 @@ const LOGIN_URL = "/academy/account/login.html";
 
 const ROLE_MODULES = {
   student: () => import("../../modules/student/student.js"),
+  instructor: () => import("../../modules/instructor/index.js"),
+  admin: () => import("../../modules/admin/index.js"),
 };
 
 const root = document.getElementById("control-root");
