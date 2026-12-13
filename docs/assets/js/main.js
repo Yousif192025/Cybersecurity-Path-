@@ -26,8 +26,8 @@ const langManager = {
             'more-links-footer': 'روابط أخرى',
             'news-footer': 'الأخبار',
             'email-us-footer': 'راسلنا @',
-            'institute-link': 'المعهد الأهلي العالي للتدريب',
-            'location-footer': 'محافظة القريات-الجوف-المملكة العربية السعودية',
+           -- 'institute-link': 'المعهد الأهلي العالي للتدريب',
+           --  'location-footer': 'محافظة القريات-الجوف-المملكة العربية السعودية',
             'copyright-footer': '© 2025 Yousif E.Hashim جميع الحقوق محفوظة',
 
             // ترجمات لوحة تحكم الطالب
@@ -107,8 +107,8 @@ const langManager = {
             'more-links-footer': 'More Links',
             'news-footer': 'News',
             'email-us-footer': 'Email Us @',
-            'institute-link': 'Al-Ahli Higher Institute for Training',
-            'location-footer': 'Al Qurayyat - Al Jawf - Saudi Arabia',
+           -- 'institute-link': 'Al-Ahli Higher Institute for Training',
+           -- 'location-footer': 'Al Qurayyat - Al Jawf - Saudi Arabia',
             'copyright-footer': '© 2025 Yousif E.Hashim All Rights Reserved',
 
             'student-dashboard-title': 'Student Dashboard',
