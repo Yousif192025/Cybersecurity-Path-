@@ -212,7 +212,13 @@ async function loadStudentAttendance(supabase, userId) {
   return Array.isArray(data) ? data : [];
 }
 
-function renderAttendanceSummary(root, sessions, attendanceRecords, sessionsError, attendanceError) {
+async function loadStudentAttendanceSummary(supabase) {
+  const { data, error } = await supabase.rpc("get_my_attendance_summary");
+  if (error) throw error;
+  return Array.isArray(data) ? data : [];
+}
+
+function renderAttendanceSummary(root, sessions, attendanceRecords, sessionsError, attendanceError, summaryRows, summaryError) {
   const view = root.querySelector('[data-view-panel="schedule"]');
   if (!view) return;
 
@@ -274,40 +280,81 @@ function renderAttendanceSummary(root, sessions, attendanceRecords, sessionsErro
 
   const tag = card.querySelector(".tag");
   const subhead = card.querySelector(".subhead");
-  if (tag) tag.textContent = (sessionsError || attendanceError) ? "تعذر التحميل" :
-    attendanceRecords.length ? "سجل الحضور" : "لا توجد سجلات";
+
+  if (tag) {
+    tag.textContent = summaryError
+      ? "تعذر تحميل الملخص"
+      : summaryRows.length ? "ملخص الحضور المعتمد" : "لا توجد مقررات";
+  }
 
   if (subhead) {
-    subhead.textContent = "الدرجات غير متاحة حالياً؛ ملخص الحضور أدناه مأخوذ من السجل الأكاديمي المرتبط بحسابك.";
+    subhead.textContent =
+      "الدرجات غير متاحة حالياً؛ ملخص الحضور محسوب وفق سياسة الحضور المعتمدة لكل مقرر.";
   }
 
   card.querySelector("[data-cp-attendance-summary]")?.remove();
+
   const summary = document.createElement("div");
   summary.dataset.cpAttendanceSummary = "1";
   summary.className = "subhead";
 
-  const message = document.createElement("p");
-
-  if (sessionsError) {
-    message.textContent = "تعذر تحميل جدول الجلسات حالياً. حاول لاحقاً.";
-  } else if (attendanceError) {
-    message.textContent = "تعذر تحميل سجل الحضور حالياً. حاول لاحقاً.";
-  } else if (!attendanceRecords.length) {
-    message.textContent = sessions.length
-      ? "لا توجد سجلات حضور مرتبطة بحسابك حتى الآن."
-      : "لا توجد جلسات أو سجلات حضور مرتبطة بحسابك حالياً.";
+  if (summaryError) {
+    const message = document.createElement("p");
+    message.textContent = "تعذر تحميل ملخص الحضور المحسوب. حاول لاحقاً.";
+    summary.append(message);
+  } else if (!summaryRows.length) {
+    const message = document.createElement("p");
+    message.textContent = "لا توجد مقررات مرتبطة بحسابك لعرض ملخص الحضور.";
+    summary.append(message);
   } else {
-    const counts = { present: 0, absent: 0, late: 0, excused: 0 };
-    attendanceRecords.forEach(record => {
-      if (Object.prototype.hasOwnProperty.call(counts, record.status)) {
-        counts[record.status]++;
+    summaryRows.forEach(row => {
+      const course = document.createElement("div");
+      course.className = "cp-attendance-course-summary";
+
+      const heading = document.createElement("h3");
+      heading.textContent = row.out_course_title || "مقرر تدريبي";
+      course.append(heading);
+
+      const line = text => {
+        const p = document.createElement("p");
+        p.textContent = text;
+        course.append(p);
+      };
+
+      if (row.out_policy_status === "policy_incomplete") {
+        line("سياسة الحضور غير مكتملة؛ لم تُحتسب نسبة الغياب أو حالة التجاوز.");
+      } else {
+        const units = value =>
+          value == null ? "—" : Number(value).toFixed(2);
+
+        line(`الوحدات المخططة: ${units(row.out_planned_units)}`);
+        line(`الوحدات المؤهلة: ${units(row.out_eligible_units)}`);
+        line(`وحدات الغياب الفعلية: ${units(row.out_effective_absence_units)}`);
+        line(`نسبة الغياب: ${row.out_absence_pct == null
+          ? "—"
+          : `${Number(row.out_absence_pct).toFixed(2)}%`}`);
+        line(`الوحدات المتبقية قبل تجاوز الحد: ${units(row.out_remaining_units)}`);
+
+        if (row.out_warning_level === 1) {
+          line("تنبيه: وصلت نسبة الغياب إلى مستوى التحذير الأول.");
+        } else if (row.out_warning_level === 2) {
+          line("تنبيه: وصلت نسبة الغياب إلى مستوى التحذير الثاني.");
+        }
+
+        if (row.out_exceeded === true) {
+          line("تم تجاوز حد الغياب المسموح.");
+        }
+
+        if (row.out_over_planned === true) {
+          line("تنبيه: مجموع الجلسات المكتملة تجاوز الوحدات المخططة.");
+        }
       }
+
+      line(`جلسات مؤهلة لم يُسجل حضورها: ${row.out_unrecorded_sessions ?? 0}`);
+      summary.append(course);
     });
-    message.textContent =
-      `إجمالي السجلات: ${attendanceRecords.length} — حاضر: ${counts.present} — غائب: ${counts.absent} — متأخر: ${counts.late} — بعذر: ${counts.excused}`;
   }
 
-  summary.append(message);
   card.append(summary);
 }
 function renderProfile(root, profile, user, profileError, profileState) {
@@ -507,7 +554,7 @@ export async function init({ supabase, root, role }) {
   const user = authData?.user;
   if (!user) throw new Error("لا توجد جلسة طالب نشطة.");
 
-  let profile = null, enrollments = [], sessions = [], attendanceRecords = [], profileError = null, enrollmentError = null, sessionsError = null, attendanceError = null;
+  let profile = null, enrollments = [], sessions = [], attendanceRecords = [], attendanceSummaryRows = [], profileError = null, enrollmentError = null, sessionsError = null, attendanceError = null, summaryError = null;
   try { profile = await loadProfile(supabase, user.id); }
   catch (error) { profileError = error; console.error("Student profile load failed:", error); }
   try { enrollments = await loadEnrollments(supabase, user.id); }
@@ -516,6 +563,12 @@ export async function init({ supabase, root, role }) {
   catch (error) { sessionsError = error; console.error("Student sessions load failed:", error); }
   try { attendanceRecords = await loadStudentAttendance(supabase, user.id); }
   catch (error) { attendanceError = error; console.error("Student attendance load failed:", error); }
+  try {
+    attendanceSummaryRows = await loadStudentAttendanceSummary(supabase);
+  } catch (error) {
+    summaryError = error;
+    console.error("Student attendance summary load failed:", error);
+  }
 
   ensureStylesheet();
   document.body.classList.add("cp-student-dashboard-active");
@@ -531,7 +584,7 @@ export async function init({ supabase, root, role }) {
   updateOverview(root, profile, profileState, enrollments, profileError, enrollmentError);
   renderProfile(root, profile, user, profileError, profileState);
   renderEnrollments(root, enrollments, enrollmentError);
-  renderAttendanceSummary(root, sessions, attendanceRecords, sessionsError, attendanceError);
+  renderAttendanceSummary(root, sessions, attendanceRecords, sessionsError, attendanceError, attendanceSummaryRows, summaryError);
   bindStudentDashboard({ sessions, sessionsError });
   await bindStudentNotifications({ supabase, root, userId: user.id });
   wireLogout(supabase, root);
