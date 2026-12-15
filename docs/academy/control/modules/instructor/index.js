@@ -131,6 +131,10 @@ export async function init({ supabase, root, role }) {
     attendanceMessage.style.color = success ? "green" : "#b42318";
   }
 
+  function eligibleRoster() {
+    return roster.filter((student) => student.is_eligible);
+  }
+
   function renderAttendanceSessions() {
     attendanceSession.replaceChildren();
     attendanceRoster.replaceChildren();
@@ -177,7 +181,7 @@ export async function init({ supabase, root, role }) {
       const row = document.createElement("tr");
       const cell = document.createElement("td");
       cell.colSpan = 2;
-      cell.textContent = "لا يوجد طلاب في كشف هذه الجلسة.";
+      cell.textContent = "لا توجد سجلات أو طلاب مؤهلون لهذه الجلسة.";
       row.appendChild(cell);
       attendanceRoster.appendChild(row);
       return;
@@ -194,24 +198,39 @@ export async function init({ supabase, root, role }) {
       const statusCell = document.createElement("td");
       statusCell.style.padding = "10px";
 
+      if (!student.is_eligible) {
+        const labels = {
+          present: "حاضر",
+          absent: "غائب",
+          late: "متأخر",
+          excused: "معذور"
+        };
+
+        statusCell.textContent =
+          `${labels[student.status] || student.status || "غير محدد"} — ` +
+          "سجل تاريخي، غير محتسب حاليًا";
+        statusCell.style.color = "#8a4b08";
+        row.style.background = "#fff8eb";
+        row.append(nameCell, statusCell);
+        attendanceRoster.appendChild(row);
+        continue;
+      }
+
       const select = document.createElement("select");
       select.dataset.studentId = student.student_id;
       select.style.cssText = "width:100%;padding:9px";
 
-      const choices = [
+      for (const [value, label] of [
         ["", "لم يحدد"],
         ["present", "حاضر"],
         ["absent", "غائب"],
         ["late", "متأخر"],
         ["excused", "معذور"]
-      ];
-
-      for (const [value, label] of choices) {
+      ]) {
         addOption(select, value, label);
       }
 
       select.value = student.status || "";
-
       statusCell.appendChild(select);
       row.append(nameCell, statusCell);
       attendanceRoster.appendChild(row);
@@ -236,49 +255,115 @@ export async function init({ supabase, root, role }) {
     }
 
     attendanceSubmit.disabled = true;
-    attendanceNotice("جارٍ تحميل كشف الطلاب من الخادم...", true);
+    attendancePrint.disabled = true;
+    attendanceNotice("جارٍ تحميل كشف الحضور والسجل التاريخي...", true);
 
     try {
-      const { data, error } = await supabase.rpc(
-        "get_session_attendance_roster",
-        { p_session_id: sessionId }
+      const [rosterResult, historyResult] = await Promise.all([
+        supabase.rpc("get_session_attendance_roster", {
+          p_session_id: sessionId
+        }),
+        supabase.rpc("get_session_attendance_record", {
+          p_session_id: sessionId
+        })
+      ]);
+
+      if (rosterResult.error) throw rosterResult.error;
+      if (historyResult.error) throw historyResult.error;
+
+      const history = historyResult.data || [];
+      const historyByStudent = new Map(
+        history
+          .filter((item) => item.is_eligible)
+          .map((item) => [item.student_id, item])
       );
 
-      if (error) throw error;
+      const eligible = (rosterResult.data || []).map((student) => {
+        const saved = historyByStudent.get(student.student_id);
 
-      roster = (data || []).map((student) => ({
-        student_id: student.student_id,
-        student_name: student.student_name || "طالب",
-        status: ""
-      }));
+        return {
+          student_id: student.student_id,
+          student_name: student.student_name || "طالب",
+          status: (() => {
+            const value = String(
+              saved?.attendance_status ?? saved?.status ?? ""
+            ).trim().toLowerCase();
+            return ["present", "absent", "late", "excused"].includes(value)
+              ? value
+              : "";
+          })(),
+          notes: saved?.notes || "",
+          is_eligible: true,
+          record_state: saved?.record_state || "unrecorded"
+        };
+      });
+
+      const eligibleIds = new Set(
+        eligible.map((student) => student.student_id)
+      );
+
+      const historical = history
+        .filter(
+          (item) =>
+            !item.is_eligible &&
+            !eligibleIds.has(item.student_id)
+        )
+        .map((item) => ({
+          student_id: item.student_id,
+          student_name: item.student_name || "طالب",
+          status: item.attendance_status || "",
+          notes: item.notes || "",
+          is_eligible: false,
+          record_state: item.record_state
+        }));
+
+      roster = [...eligible, ...historical];
+
+      const courseTitle =
+        history[0]?.course_title ||
+        rosterResult.data?.[0]?.course_title ||
+        "—";
+
+      const sessionTitle =
+        history[0]?.session_title ||
+        rosterResult.data?.[0]?.session_title ||
+        session.title ||
+        "—";
+
+      const recordedCount = eligible.filter(
+        (student) => student.record_state === "recorded"
+      ).length;
 
       attendanceInfo.textContent =
-        `المقرر: ${data?.[0]?.course_title || "—"} | ` +
-        `المحاضرة: ${data?.[0]?.session_title || session.title || "—"} | ` +
+        `المقرر: ${courseTitle} | الجلسة: ${sessionTitle} | ` +
         `التاريخ: ${new Date(session.starts_at).toLocaleString("ar-SA")} | ` +
-        `عدد الطلاب: ${roster.length}`;
+        `المؤهلون: ${eligible.length} | لديهم سجل: ${recordedCount} | ` +
+        `سجلات تاريخية غير محتسبة: ${historical.length}`;
 
       renderRoster();
 
-      if (!roster.length) {
-        attendanceNotice("لا يوجد طلاب مؤهلون لهذه الجلسة.");
-      } else {
-        attendanceNotice(`تم تحميل كشف التحضير: ${roster.length} طالب.`, true);
-      }
-    } catch (error) {
-      console.error("Load attendance roster failed:", error);
       attendanceNotice(
-        error.message || "تعذر تحميل كشف الطلاب من الخادم."
+        `اكتمل التحميل: ${eligible.length} مؤهل، ` +
+        `${historical.length} سجل تاريخي غير محتسب.`,
+        true
       );
+    } catch (error) {
+      console.error("Load attendance history failed:", error);
+      roster = [];
+      renderRoster();
+      attendanceNotice(error.message || "تعذر تحميل سجل الحضور.");
     } finally {
-      attendanceSubmit.disabled = roster.length === 0;
+      attendanceSubmit.disabled = eligibleRoster().length === 0;
+      attendancePrint.disabled = roster.length === 0;
     }
   }
 
   attendanceSession.addEventListener("change", loadEligibleStudents);
 
   attendanceAll.addEventListener("change", () => {
-    const selects = attendanceRoster.querySelectorAll("select[data-student-id]");
+    const selects = attendanceRoster.querySelectorAll(
+      "select[data-student-id]"
+    );
 
     for (const select of selects) {
       select.value = attendanceAll.checked ? "present" : "";
@@ -300,8 +385,8 @@ export async function init({ supabase, root, role }) {
         status: select.value
       }));
 
-    if (!sessionId || !roster.length) {
-      attendanceNotice("لا يوجد كشف طلاب صالح للحفظ.");
+    if (!sessionId || !eligibleRoster().length) {
+      attendanceNotice("لا يوجد كشف طلاب مؤهل صالح للحفظ.");
       return;
     }
 
@@ -352,21 +437,113 @@ export async function init({ supabase, root, role }) {
           "راجع صلاحيات الجلسة وأهلية الطلاب قبل إعادة المحاولة."
         );
       } else {
+        attendanceNotes.value = "";
         attendanceNotice(
           `تم حفظ التحضير بنجاح لجميع السجلات المحددة (${saved}).`,
           true
         );
-        attendanceNotes.value = "";
       }
+    } catch (error) {
+      attendanceNotice(error.message || "حدث خطأ أثناء حفظ التحضير.");
     } finally {
       attendanceBusy = false;
-      attendanceSubmit.disabled = roster.length === 0;
+      attendanceSubmit.disabled = eligibleRoster().length === 0;
       attendanceSession.disabled = false;
+    }
+
+    if (!failures.length) {
+      await loadEligibleStudents();
     }
   });
 
   attendancePrint.addEventListener("click", () => {
-    window.print();
+    if (!roster.length) {
+      attendanceNotice("لا توجد بيانات متاحة للطباعة.");
+      return;
+    }
+
+    const session = sessions.find(
+      (item) => item.session_id === attendanceSession.value
+    );
+
+    const escapeHtml = (value) =>
+      String(value ?? "").replace(/[&<>"']/g, (char) => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;"
+      })[char]);
+
+    const labels = {
+      present: "حاضر",
+      absent: "غائب",
+      late: "متأخر",
+      excused: "معذور"
+    };
+
+    const rows = roster.map((student, index) => `
+      <tr>
+        <td>${index + 1}</td>
+        <td>${escapeHtml(student.student_name)}</td>
+        <td>${escapeHtml(labels[student.status] || "لم يحدد")}</td>
+        <td>${student.is_eligible ? "مؤهل" : "سجل تاريخي غير محتسب"}</td>
+      </tr>
+    `).join("");
+
+    const printWindow = window.open("", "_blank");
+
+    if (!printWindow) {
+      attendanceNotice("تعذر فتح نافذة الطباعة. اسمح بالنوافذ المنبثقة ثم أعد المحاولة.");
+      return;
+    }
+
+    printWindow.document.open();
+    printWindow.document.write(`
+      <!doctype html>
+      <html lang="ar" dir="rtl">
+      <head>
+        <meta charset="utf-8">
+        <title>كشف الحضور</title>
+        <style>
+          body { font-family: Tahoma, Arial, sans-serif; padding: 24px; color: #172b3a; }
+          h2 { margin-bottom: 8px; }
+          .meta { margin-bottom: 18px; line-height: 1.9; }
+          table { width: 100%; border-collapse: collapse; }
+          th, td { border: 1px solid #aaa; padding: 9px; text-align: right; }
+          th { background: #edf3f6; }
+          @media print { body { padding: 0; } }
+        </style>
+      </head>
+      <body>
+        <h2>كشف الحضور</h2>
+        <div class="meta">
+          <div>الجلسة: ${escapeHtml(session?.title || "—")}</div>
+          <div>التاريخ: ${escapeHtml(
+            session?.starts_at
+              ? new Date(session.starts_at).toLocaleString("ar-SA")
+              : "—"
+          )}</div>
+          <div>عدد السجلات: ${roster.length}</div>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>م</th>
+              <th>اسم الطالب</th>
+              <th>الحالة</th>
+              <th>الأهلية</th>
+            </tr>
+          </thead>
+          <tbody>${rows}</tbody>
+        </table>
+        <script>
+          window.onload = () => window.print();
+        <\/script>
+      </body>
+      </html>
+    `);
+    printWindow.document.close();
   });
   const isAdmin = role === "admin";
   const courseIds = new Set();

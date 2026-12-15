@@ -1,4 +1,4 @@
-﻿const numberValue = (value) => {
+const numberValue = (value) => {
   if (value === "" || value === null || value === undefined) return null;
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : null;
@@ -403,7 +403,92 @@ export async function init({ supabase, root, role }) {
   logSection.append(refreshLog, logList);
   main.append(logSection);
 
-  root.append(main);
+    // C2: Admin-only correction of saved attendance.
+  const correctionSection = make("section", "role-workspace-note");
+  const correctionTitle = make("h2", "", "تصحيح سجل حضور جلسة مكتملة");
+  const correctionIntro = make(
+    "p",
+    "",
+    "تصحيح سجل محفوظ للمدير فقط. يلزم إدخال سبب التصحيح، وتُسجل العملية في سجل التدقيق."
+  );
+
+  const correctionForm = make("div", "cp-admin-form");
+
+  const sessionField = make("label", "cp-admin-field");
+  sessionField.append(make("span", "", "الجلسة المكتملة"));
+  const correctionSession = make("select", "cp-admin-input");
+  correctionSession.append(new Option("اضغط تحديث الجلسات أولًا", ""));
+  sessionField.append(correctionSession);
+
+  const studentField = make("label", "cp-admin-field");
+  studentField.append(make("span", "", "الطالب صاحب السجل"));
+  const correctionStudent = make("select", "cp-admin-input");
+  correctionStudent.append(new Option("اختر الطالب", ""));
+  correctionStudent.disabled = true;
+  studentField.append(correctionStudent);
+
+  const statusField = make("label", "cp-admin-field");
+  statusField.append(make("span", "", "الحالة الصحيحة"));
+  const correctionStatus = make("select", "cp-admin-input");
+  const correctionStatuses = [
+    ["present", "حاضر"],
+    ["absent", "غائب"],
+    ["late", "متأخر"],
+    ["excused", "معذور"]
+  ];
+  correctionStatuses.forEach(([value, label]) => {
+    correctionStatus.append(new Option(label, value));
+  });
+  correctionStatus.disabled = true;
+  statusField.append(correctionStatus);
+
+  const notesField = make("label", "cp-admin-field");
+  notesField.append(make("span", "", "ملاحظات الحضور"));
+  const correctionNotes = make("textarea", "cp-admin-input");
+  correctionNotes.rows = 3;
+  correctionNotes.maxLength = 1000;
+  correctionNotes.disabled = true;
+  notesField.append(correctionNotes);
+
+  const reasonField = make("label", "cp-admin-field");
+  reasonField.append(make("span", "", "سبب التصحيح (إلزامي، 5 أحرف على الأقل)"));
+  const correctionReason = make("textarea", "cp-admin-input");
+  correctionReason.rows = 3;
+  correctionReason.maxLength = 500;
+  correctionReason.disabled = true;
+  reasonField.append(correctionReason);
+
+  const refreshCorrectionSessions = button(
+    "تحديث الجلسات المكتملة",
+    "cp-admin-button cp-admin-secondary"
+  );
+  refreshCorrectionSessions.type = "button";
+
+  const correctionSubmit = button("حفظ التصحيح", "cp-admin-button");
+  correctionSubmit.type = "button";
+  correctionSubmit.disabled = true;
+
+  const correctionMessage = make("p", "cp-admin-message", "");
+  correctionMessage.setAttribute("role", "status");
+  correctionMessage.setAttribute("aria-live", "polite");
+  correctionMessage.hidden = true;
+
+  const correctionActions = make("div", "cp-admin-actions");
+  correctionActions.append(refreshCorrectionSessions, correctionSubmit);
+
+  correctionForm.append(
+    sessionField,
+    studentField,
+    statusField,
+    notesField,
+    reasonField,
+    correctionActions,
+    correctionMessage
+  );
+
+  correctionSection.append(correctionTitle, correctionIntro, correctionForm);
+  main.append(correctionSection);
+root.append(main);
 
   let courses = [];
   let selectedPolicy = null;
@@ -417,7 +502,215 @@ export async function init({ supabase, root, role }) {
   const getSelectedCourse = () =>
     courses.find(course => course.course_id === courseSelect.value) || null;
 
-  const loadEffectivePolicy = async (courseId) => {
+    let correctionRecords = [];
+
+  const setCorrectionMessage = (message, isError = false) => {
+    correctionMessage.textContent = message;
+    correctionMessage.hidden = !message;
+    correctionMessage.dataset.state = isError ? "error" : "success";
+  };
+
+  const resetCorrectionStudent = () => {
+    correctionStudent.replaceChildren(new Option("اختر الطالب", ""));
+    correctionStudent.disabled = true;
+    correctionStatus.disabled = true;
+    correctionNotes.disabled = true;
+    correctionReason.disabled = true;
+    correctionSubmit.disabled = true;
+    correctionNotes.value = "";
+    correctionReason.value = "";
+  };
+
+  const loadCorrectionRecords = async (sessionId) => {
+    correctionRecords = [];
+    resetCorrectionStudent();
+    setCorrectionMessage("");
+
+    if (!sessionId) return;
+
+    correctionStudent.replaceChildren(new Option("جارٍ تحميل السجلات...", ""));
+
+    const { data, error } = await supabase.rpc(
+      "get_session_attendance_record",
+      { p_session_id: sessionId }
+    );
+
+    if (error) {
+      correctionStudent.replaceChildren(new Option("تعذر تحميل السجلات", ""));
+      setCorrectionMessage(error.message || "تعذر تحميل سجل الحضور.", true);
+      return;
+    }
+
+    correctionRecords = (data || []).filter((record) => record.attendance_id);
+    correctionStudent.replaceChildren(new Option("اختر الطالب", ""));
+
+    correctionRecords.forEach((record) => {
+      const statusLabel =
+        correctionStatuses.find(([value]) => value === record.attendance_status)?.[1]
+        || record.attendance_status
+        || "غير محدد";
+
+      const historicalLabel =
+        record.record_state === "historical_not_eligible"
+          ? " — سجل تاريخي غير محتسب حاليًا"
+          : "";
+
+      correctionStudent.append(
+        new Option(
+          `${record.student_name || "طالب"} — ${statusLabel}${historicalLabel}`,
+          record.student_id
+        )
+      );
+    });
+
+    correctionStudent.disabled = correctionRecords.length === 0;
+
+    setCorrectionMessage(
+      correctionRecords.length
+        ? `تم تحميل ${correctionRecords.length} سجل محفوظ.`
+        : "لا توجد سجلات محفوظة في هذه الجلسة."
+    );
+  };
+
+  correctionStudent.addEventListener("change", () => {
+    const record = correctionRecords.find(
+      (item) => item.student_id === correctionStudent.value
+    );
+
+    if (!record) {
+      resetCorrectionStudent();
+      return;
+    }
+
+    correctionStatus.value = record.attendance_status || "present";
+    correctionNotes.value = record.notes || "";
+    correctionStatus.disabled = false;
+    correctionNotes.disabled = false;
+    correctionReason.disabled = false;
+    correctionSubmit.disabled = false;
+
+    setCorrectionMessage(
+      record.record_state === "historical_not_eligible"
+        ? "هذا سجل تاريخي لطالب غير مؤهل حاليًا، لكنه محفوظ ويمكن مراجعته."
+        : "راجع الحالة والملاحظات، ثم أدخل سبب التصحيح."
+    );
+  });
+
+  correctionSession.addEventListener("change", async () => {
+    correctionSession.disabled = true;
+    try {
+      await loadCorrectionRecords(correctionSession.value);
+    } finally {
+      correctionSession.disabled = false;
+    }
+  });
+
+  const loadCompletedCorrectionSessions = async () => {
+    correctionSession.disabled = true;
+    setCorrectionMessage("جارٍ تحميل الجلسات المكتملة...");
+
+    try {
+      const { data, error } = await supabase
+        .from("class_sessions")
+        .select("session_id,title,starts_at,status,canceled_at")
+        .eq("status", "completed")
+        .is("canceled_at", null)
+        .order("starts_at", { ascending: false })
+        .limit(100);
+
+      if (error) throw error;
+
+      correctionSession.replaceChildren(new Option("اختر الجلسة", ""));
+
+      (data || []).forEach((session) => {
+        const dateLabel = session.starts_at
+          ? new Date(session.starts_at).toLocaleString("ar-SA")
+          : "";
+
+        correctionSession.append(
+          new Option(
+            `${session.title || "جلسة"} — ${dateLabel}`,
+            session.session_id
+          )
+        );
+      });
+
+      setCorrectionMessage(
+        data?.length
+          ? `تم تحميل ${data.length} جلسة مكتملة.`
+          : "لا توجد جلسات مكتملة غير ملغاة."
+      );
+    } catch (error) {
+      setCorrectionMessage(error?.message || "تعذر تحميل الجلسات.", true);
+    } finally {
+      correctionSession.disabled = false;
+    }
+  };
+
+  refreshCorrectionSessions.addEventListener(
+    "click",
+    loadCompletedCorrectionSessions
+  );
+
+  correctionSubmit.addEventListener("click", async () => {
+    const sessionId = correctionSession.value;
+    const studentId = correctionStudent.value;
+    const reason = correctionReason.value.trim();
+
+    if (!sessionId || !studentId) {
+      setCorrectionMessage("اختر الجلسة والطالب أولًا.", true);
+      return;
+    }
+
+    if (reason.length < 5) {
+      setCorrectionMessage("سبب التصحيح يجب ألا يقل عن 5 أحرف.", true);
+      correctionReason.focus();
+      return;
+    }
+
+    if (!window.confirm("تأكيد تصحيح سجل الحضور؟ سيتم تسجيل العملية في سجل التدقيق.")) {
+      return;
+    }
+
+    correctionSubmit.disabled = true;
+    correctionSession.disabled = true;
+    refreshCorrectionSessions.disabled = true;
+    setCorrectionMessage("جارٍ تنفيذ التصحيح...");
+
+    try {
+      const { data, error } = await supabase.rpc(
+        "correct_closed_session_attendance",
+        {
+          p_session_id: sessionId,
+          p_user_id: studentId,
+          p_status: correctionStatus.value,
+          p_notes: correctionNotes.value.trim() || null,
+          p_reason: reason
+        }
+      );
+
+      if (error) throw error;
+
+      const result = Array.isArray(data) ? data[0] : data;
+
+      if (!result || result.outcome !== "corrected") {
+        throw new Error("لم تُرجع عملية التصحيح نتيجة نجاح متوقعة.");
+      }
+
+      await loadCorrectionRecords(sessionId);
+      setCorrectionMessage(
+        `تم التصحيح بنجاح. الحالة السابقة: ${result.old_status || "—"}، الحالة الجديدة: ${result.new_status || "—"}.`
+      );
+    } catch (error) {
+      setCorrectionMessage(error?.message || "تعذر تنفيذ التصحيح.", true);
+    } finally {
+      correctionSubmit.disabled = !correctionStudent.value;
+      correctionSession.disabled = false;
+      refreshCorrectionSessions.disabled = false;
+    }
+  });
+
+const loadEffectivePolicy = async (courseId) => {
     effectiveBox.replaceChildren();
     selectedPolicy = null;
     if (!courseId) return;
