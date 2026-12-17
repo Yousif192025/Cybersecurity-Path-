@@ -393,6 +393,22 @@ export async function init({ supabase, root, role }) {
   coursesSection.append(courseForm, courseMessage);
   main.append(coursesSection);
 
+  const summarySection = make("section", "role-workspace-note cp-admin-panel cp-admin-panel--course-summary");
+  summarySection.append(
+    make("h2", "", "ملخص غياب طلاب المقرر"),
+    make(
+      "p",
+      "",
+      "يعرض نتائج get_course_attendance_summary لنفس المقرر المختار: النسبة والحد والإنذار والتجاوز والأعذار والجلسات غير المرصودة."
+    )
+  );
+  const summaryLoad = button("تحميل ملخص الحضور");
+  const summaryMessage = make("p", "cp-admin-message");
+  summaryMessage.hidden = true;
+  const summaryList = make("div", "cp-admin-course-summary-list");
+  summarySection.append(summaryLoad, summaryMessage, summaryList);
+  main.append(summarySection);
+
   const logSection = make("section", "role-workspace-note cp-admin-panel cp-admin-panel--audit");
   logSection.append(
     make("h2", "", "سجل تغييرات السياسات"),
@@ -417,6 +433,99 @@ export async function init({ supabase, root, role }) {
   const sessionField = make("label", "cp-admin-field");
   sessionField.append(make("span", "", "الجلسة المكتملة"));
   const correctionSession = make("select", "cp-admin-input");
+  const cpFormatSummaryUnits = (value) => {
+    if (value === null || value === undefined || value === "") return "—";
+    const n = Number(value);
+    return Number.isFinite(n) ? n.toFixed(2) : "—";
+  };
+
+  const cpAppendCourseSummaryRow = (container, row) => {
+    const block = make("article", "cp-course-attendance-summary-row");
+    block.style.cssText =
+      "border:1px solid #e1e9ef;border-radius:12px;padding:12px 14px;margin:10px 0;background:#fff";
+
+    const title = make("h3", "", `${row.out_student_name || "طالب"} — ${row.out_course_title || "مقرر"}`);
+    title.style.margin = "0 0 8px";
+    block.append(title);
+
+    const line = (label) => {
+      const p = make("p", "", label);
+      p.style.margin = "4px 0";
+      block.append(p);
+    };
+
+    if (row.out_policy_status === "policy_incomplete") {
+      line("سياسة الحضور غير مكتملة؛ لم تُحتسب نسبة الغياب أو حالة التجاوز.");
+    } else {
+      line(`الوحدات المخططة: ${cpFormatSummaryUnits(row.out_planned_units)}`);
+      line(`الوحدات المؤهلة: ${cpFormatSummaryUnits(row.out_eligible_units)}`);
+      line(`وحدات الغياب الفعلية: ${cpFormatSummaryUnits(row.out_effective_absence_units)}`);
+      line(
+        `نسبة الغياب: ${
+          row.out_absence_pct == null || row.out_absence_pct === ""
+            ? "—"
+            : `${Number(row.out_absence_pct).toFixed(2)}%`
+        }`
+      );
+      line(`المتبقي قبل حد الغياب: ${cpFormatSummaryUnits(row.out_remaining_units)}`);
+      if (Number(row.out_warning_level) === 1) line("مؤشر الإنذار: المستوى الأول.");
+      else if (Number(row.out_warning_level) === 2) line("مؤشر الإنذار: المستوى الثاني.");
+      if (row.out_exceeded === true) line("تم تجاوز حد الغياب المسموح.");
+      if (row.out_over_planned === true) {
+        line("مجموع أوزان الجلسات المكتملة تجاوز الوحدات المخططة.");
+      }
+    }
+    const rawUnitFields = [
+      ["out_present_units", "وحدات الحضور"],
+      ["out_absent_units", "وحدات الغياب المسجل"],
+      ["out_late_units", "وحدات التأخر الخام"],
+      ["out_late_converted_units", "وحدات التأخر المحوّلة إلى غياب"],
+      ["out_late_remainder_units", "رصيد التأخر المتبقي"],
+    ];
+    for (const [key, label] of rawUnitFields) {
+  const hasField = Object.prototype.hasOwnProperty.call(row, key);
+  const value = hasField ? cpFormatSummaryUnits(row[key]) : "الحقل غير موجود في استجابة الخادم";
+  line(`${label}: ${value}`);
+}
+    line(`جلسات مؤهلة بلا رصد: ${String(row.out_unrecorded_sessions ?? 0)}`);
+    line(`وحدات بعذر (خارج بسط الغياب): ${cpFormatSummaryUnits(row.out_excused_units)}`);
+    container.append(block);
+  };
+
+  const loadCourseAttendanceSummary = async () => {
+    const course = getSelectedCourse();
+    summaryList.replaceChildren();
+    summaryMessage.hidden = true;
+    if (!course) {
+      setMessage(summaryMessage, "اختر مقرراً أولاً.", true);
+      return;
+    }
+    summaryLoad.disabled = true;
+    try {
+      const { data, error } = await supabase.rpc("get_course_attendance_summary", {
+        p_course_id: course.course_id,
+        p_group_id: null
+      });
+      if (error) throw error;
+      const rows = Array.isArray(data) ? data : [];
+      if (!rows.length) {
+        setMessage(summaryMessage, "لا صفوف ملخص لهذا المقرر.", false);
+        return;
+      }
+      rows.forEach((row) => cpAppendCourseSummaryRow(summaryList, row));
+      setMessage(summaryMessage, `تم تحميل ${rows.length} صفًا.`, false);
+    } catch (error) {
+      setMessage(
+        summaryMessage,
+        `تعذر تحميل الملخص: ${error.message || "خطأ غير متوقع"}`,
+        true
+      );
+    } finally {
+      summaryLoad.disabled = false;
+    }
+  };
+
+
   correctionSession.append(new Option("اضغط تحديث الجلسات أولًا", ""));
   sessionField.append(correctionSession);
 
@@ -520,6 +629,10 @@ root.append(main);
     correctionNotes.value = "";
     correctionReason.value = "";
   };
+
+  summaryLoad.addEventListener("click", () => {
+    loadCourseAttendanceSummary();
+  });
 
   const loadCorrectionRecords = async (sessionId) => {
     correctionRecords = [];

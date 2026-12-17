@@ -100,6 +100,16 @@ export async function init({ supabase, root, role }) {
 
   <p id="cp-att-message" role="status" aria-live="polite"></p>
 </section>
+
+      <section id="cp-course-summary-workspace" style="margin:20px 0;padding:18px;border:1px solid #ddd;border-radius:12px">
+        <h3>ملخص غياب المقرر</h3>
+        <p style="color:#555">نتائج محسوبة من الخادم عبر get_course_attendance_summary ضمن نطاق المقررات المسندة إليك.</p>
+        <label>المقرر</label>
+        <select id="cp-sum-course" style="display:block;width:100%;padding:10px;margin:8px 0 14px"></select>
+        <button id="cp-sum-load" type="button">تحميل الملخص</button>
+        <p id="cp-sum-message" role="status" aria-live="polite"></p>
+        <div id="cp-sum-list"></div>
+      </section>
     </section>
   `;
 
@@ -122,14 +132,163 @@ export async function init({ supabase, root, role }) {
   const attendanceSubmit = $("cp-att-submit");
   const attendancePrint = $("cp-att-print");
   const attendanceMessage = $("cp-att-message");
+  const summaryCourse = $("cp-sum-course");
+  const summaryLoad = $("cp-sum-load");
+  const summaryMessage = $("cp-sum-message");
+  const summaryList = $("cp-sum-list");
 
   let roster = [];
   let attendanceBusy = false;
+  let summaryBusy = false;
 
   function attendanceNotice(text, success = false) {
     attendanceMessage.textContent = text;
     attendanceMessage.style.color = success ? "green" : "#b42318";
   }
+
+  function summaryNotice(text, success = false) {
+    if (!summaryMessage) return;
+    summaryMessage.textContent = text;
+    summaryMessage.style.color = success ? "green" : "#b42318";
+  }
+
+  function cpFormatSummaryUnits(value) {
+    if (value === null || value === undefined || value === "") return "—";
+    const n = Number(value);
+    return Number.isFinite(n) ? n.toFixed(2) : "—";
+  }
+
+  function cpAppendCourseSummaryRow(container, row) {
+    const block = document.createElement("article");
+    block.className = "cp-course-attendance-summary-row";
+    block.style.cssText =
+      "border:1px solid #ddd;border-radius:12px;padding:12px 14px;margin:10px 0;background:#fff";
+
+    const title = document.createElement("h4");
+    title.style.margin = "0 0 8px";
+    title.textContent =
+      (row.out_student_name || "طالب") + " — " + (row.out_course_title || "مقرر");
+    block.appendChild(title);
+
+    const line = (label) => {
+      const p = document.createElement("p");
+      p.style.margin = "4px 0";
+      p.textContent = label;
+      block.appendChild(p);
+    };
+
+    if (row.out_policy_status === "policy_incomplete") {
+      line("سياسة الحضور غير مكتملة؛ لم تُحتسب نسبة الغياب أو حالة التجاوز.");
+    } else {
+      line("الوحدات المخططة: " + cpFormatSummaryUnits(row.out_planned_units));
+      line("الوحدات المؤهلة: " + cpFormatSummaryUnits(row.out_eligible_units));
+      line(
+        "وحدات الغياب الفعلية: " +
+          cpFormatSummaryUnits(row.out_effective_absence_units)
+      );
+      line(
+        "نسبة الغياب: " +
+          (row.out_absence_pct == null || row.out_absence_pct === ""
+            ? "—"
+            : Number(row.out_absence_pct).toFixed(2) + "%")
+      );
+      line(
+        "المتبقي قبل حد الغياب: " +
+          cpFormatSummaryUnits(row.out_remaining_units)
+      );
+      if (Number(row.out_warning_level) === 1) line("مؤشر الإنذار: المستوى الأول.");
+      else if (Number(row.out_warning_level) === 2)
+        line("مؤشر الإنذار: المستوى الثاني.");
+      if (row.out_exceeded === true) line("تم تجاوز حد الغياب المسموح.");
+      if (row.out_over_planned === true) {
+        line("مجموع أوزان الجلسات المكتملة تجاوز الوحدات المخططة.");
+      }
+    }
+    const rawUnitFields = [
+      ["out_present_units", "وحدات الحضور"],
+      ["out_absent_units", "وحدات الغياب المسجل"],
+      ["out_late_units", "وحدات التأخر الخام"],
+      ["out_late_converted_units", "وحدات التأخر المحوّلة إلى غياب"],
+      ["out_late_remainder_units", "رصيد التأخر المتبقي"],
+    ];
+    for (const [key, label] of rawUnitFields) {
+      if (Object.prototype.hasOwnProperty.call(row, key)) {
+        line(label + ": " + cpFormatSummaryUnits(row[key]));
+      }
+    }
+    line(
+      "جلسات مؤهلة بلا رصد: " + String(row.out_unrecorded_sessions ?? 0)
+    );
+    line(
+      "وحدات بعذر (خارج بسط الغياب): " +
+        cpFormatSummaryUnits(row.out_excused_units)
+    );
+    container.appendChild(block);
+  }
+
+  function fillSummaryCourses() {
+    if (!summaryCourse) return;
+    summaryCourse.replaceChildren();
+    if (!courses.length) {
+      const option = document.createElement("option");
+      option.value = "";
+      option.textContent = "لا توجد مقررات مسندة";
+      summaryCourse.appendChild(option);
+      summaryCourse.disabled = true;
+      if (summaryLoad) summaryLoad.disabled = true;
+      return;
+    }
+    summaryCourse.disabled = false;
+    if (summaryLoad) summaryLoad.disabled = false;
+    const placeholder = document.createElement("option");
+    placeholder.value = "";
+    placeholder.textContent = "اختر مقرراً";
+    summaryCourse.appendChild(placeholder);
+    for (const course of courses) {
+      const option = document.createElement("option");
+      option.value = course.course_id;
+      option.textContent = course.title || course.course_id;
+      summaryCourse.appendChild(option);
+    }
+  }
+
+  async function loadCourseAttendanceSummary() {
+    if (!summaryList || summaryBusy) return;
+    summaryList.replaceChildren();
+    const courseId = summaryCourse?.value;
+    if (!courseId) {
+      summaryNotice("اختر مقرراً أولاً.");
+      return;
+    }
+    summaryBusy = true;
+    if (summaryLoad) summaryLoad.disabled = true;
+    summaryNotice("جارٍ تحميل ملخص الحضور...", true);
+    try {
+      const { data, error } = await supabase.rpc("get_course_attendance_summary", {
+        p_course_id: courseId,
+        p_group_id: null
+      });
+      if (error) throw error;
+      const rows = Array.isArray(data) ? data : [];
+      if (!rows.length) {
+        summaryNotice("لا صفوف ملخص لهذا المقرر.", true);
+        return;
+      }
+      for (const row of rows) cpAppendCourseSummaryRow(summaryList, row);
+      summaryNotice("تم تحميل " + rows.length + " صفًا.", true);
+    } catch (error) {
+      console.error("Course attendance summary failed:", error);
+      summaryNotice(
+        error.code === "42501"
+          ? "ليست لديك صلاحية عرض ملخص هذا المقرر."
+          : error.message || "تعذر تحميل الملخص."
+      );
+    } finally {
+      summaryBusy = false;
+      if (summaryLoad) summaryLoad.disabled = false;
+    }
+  }
+
 
   function eligibleRoster() {
     return roster.filter((student) => student.is_eligible);
@@ -368,6 +527,14 @@ export async function init({ supabase, root, role }) {
     for (const select of selects) {
       select.value = attendanceAll.checked ? "present" : "";
     }
+  });
+
+  summaryLoad?.addEventListener("click", () => {
+    loadCourseAttendanceSummary();
+  });
+  summaryCourse?.addEventListener("change", () => {
+    summaryList?.replaceChildren();
+    summaryNotice("");
   });
 
   attendanceSubmit.addEventListener("click", async () => {
@@ -740,6 +907,71 @@ export async function init({ supabase, root, role }) {
       status.textContent = `الحالة: ${session.status || "غير محددة"}`;
 
       card.append(heading, details, status);
+
+      // Close only scheduled sessions. The server remains the authority for
+      // instructor authorization, start-time validation, and attendance completeness.
+      if (session.status === "scheduled") {
+        const closeButton = document.createElement("button");
+        closeButton.type = "button";
+        closeButton.textContent = "إنهاء الجلسة";
+        closeButton.style.cssText = "padding:9px 14px;margin:6px 0;cursor:pointer";
+
+        const closeMessage = document.createElement("p");
+        closeMessage.setAttribute("role", "status");
+        closeMessage.setAttribute("aria-live", "polite");
+
+        closeButton.addEventListener("click", async () => {
+          if (closeButton.disabled) return;
+          const confirmed = window.confirm(
+            `هل أنت متأكد من إنهاء جلسة «${session.title || "جلسة تدريبية"}»؟
+` +
+            "سيُتحقق الخادم من اكتمال رصد حضور جميع الطلاب المؤهلين."
+          );
+          if (!confirmed) return;
+
+          closeButton.disabled = true;
+          closeMessage.style.color = "#555";
+          closeMessage.textContent = "جارٍ التحقق وإنهاء الجلسة...";
+
+          try {
+            const { data, error } = await supabase.rpc("close_class_session", {
+              p_session_id: session.session_id
+            });
+            if (error) throw error;
+
+            const result = Array.isArray(data) ? data[0] : data;
+            if (!result || result.closed !== true) {
+              const missing = Number(result?.missing_count ?? 0);
+              const eligible = Number(result?.eligible_count ?? 0);
+              closeMessage.style.color = "#b42318";
+              closeMessage.textContent =
+                result?.result_message ||
+                `لم تُنهَ الجلسة. الطلاب المؤهلون: ${eligible}، السجلات الناقصة: ${missing}. أكمل الرصد ثم أعد المحاولة.`;
+              closeButton.disabled = false;
+              return;
+            }
+
+            const eligible = Number(result.eligible_count ?? 0);
+            closeMessage.style.color = "green";
+            closeMessage.textContent =
+              result.result_message || `تم إنهاء الجلسة بنجاح. عدد الطلاب المؤهلين: ${eligible}.`;
+
+            await loadSessions();
+            if (summaryCourse?.value === session.course_id) {
+              await loadCourseAttendanceSummary();
+            }
+          } catch (error) {
+            console.error("Close class session failed:", error);
+            closeMessage.style.color = "#b42318";
+            closeMessage.textContent =
+              error?.message || "تعذر إنهاء الجلسة. لم يتم تأكيد الإغلاق.";
+            closeButton.disabled = false;
+          }
+        });
+
+        card.append(closeButton, closeMessage);
+      }
+
       list.appendChild(card);
     }
 
@@ -756,6 +988,8 @@ export async function init({ supabase, root, role }) {
     for (const course of courses) {
       addOption(courseSelect, course.course_id, course.title);
     }
+
+    fillSummaryCourses();
 
     if (!courses.length) {
       courseSelect.disabled = true;
