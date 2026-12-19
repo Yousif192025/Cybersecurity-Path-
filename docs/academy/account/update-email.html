@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0a0e1a">
+<meta name="robots" content="noindex">
+<title>تحديث البريد الإلكتروني · CyberPath</title>
+<style>
+:root{--bg:#0a0e1a;--panel:#111830;--line:#243055;--ink:#e8edf8;--muted:#9aa7c7;--accent:#38bdf8;--ok:#34d399;--warn:#fbbf24;--bad:#f87171;--radius:16px}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:radial-gradient(900px 500px at 80% -10%,#16244a 0,transparent 60%),var(--bg);color:var(--ink);font-family:"Segoe UI",Tahoma,Arial,sans-serif;line-height:1.75;display:grid;place-items:start center;padding:32px 16px}
+.wrap{width:min(560px,100%)}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800;margin-bottom:18px}
+.brand b{display:grid;place-items:center;width:38px;height:38px;border-radius:12px;background:#16244a;color:var(--accent)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:26px;box-shadow:0 18px 48px rgba(0,0,0,.35)}
+h1{margin:0 0 6px;font-size:22px}
+.sub{margin:0 0 18px;color:var(--muted);font-size:14px}
+.current{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;background:#0d1530;border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:18px}
+.current span.k{color:var(--muted);font-size:13px}
+.current bdi{direction:ltr;unicode-bidi:isolate;font-weight:700;word-break:break-all}
+.tag{font-size:12px;border-radius:99px;padding:2px 10px;border:1px solid}
+.tag.virtual{color:var(--warn);border-color:#6b5513;background:#2a2208}
+.tag.official{color:var(--ok);border-color:#14573f;background:#0b2a20}
+label{display:block;font-size:13px;font-weight:700;margin:14px 0 6px;color:#c7d2ee}
+input{width:100%;height:48px;border-radius:12px;border:1px solid var(--line);background:#0b1228;color:var(--ink);padding:0 14px;font:inherit;outline:none}
+input.ltr{direction:ltr;text-align:left}
+input:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(56,189,248,.18)}
+.hint{font-size:12px;color:var(--muted);margin-top:5px}
+button,.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:48px;padding:0 20px;border-radius:12px;border:0;font:inherit;font-weight:800;cursor:pointer;text-decoration:none}
+button.primary{width:100%;margin-top:20px;background:var(--accent);color:#04121c}
+button.primary[disabled]{opacity:.55;cursor:not-allowed}
+button.ghost,.btn.ghost{background:transparent;color:var(--accent);border:1px solid var(--line);height:40px;font-weight:700}
+.msg{display:flex;gap:10px;border-radius:12px;padding:12px 14px;margin:16px 0 0;font-size:14px;border:1px solid}
+.msg.ok{background:#0b2a20;border-color:#14573f;color:#b7f5dc}
+.msg.warn{background:#2a2208;border-color:#6b5513;color:#fde7a1}
+.msg.bad{background:#2d1114;border-color:#6d242b;color:#fecaca}
+.msg.info{background:#0d1d3a;border-color:#244a86;color:#c3dcff}
+.msg bdi{direction:ltr;unicode-bidi:isolate;font-weight:700;word-break:break-all}
+.note{margin-top:18px;font-size:12.5px;color:var(--muted);border-top:1px dashed var(--line);padding-top:14px}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <div class="brand"><b aria-hidden="true">⌁</b><span>CyberPath · مركز الحسابات</span></div>
+
+  <section class="card" id="loading"><p class="sub" style="margin:0">جارٍ التحقق من الجلسة…</p></section>
+
+  <section class="card" id="needLogin" hidden>
+    <h1>سجّل الدخول أولًا</h1>
+    <p class="sub">لتحديث بريدك الإلكتروني يجب أن تكون داخلًا إلى حسابك.</p>
+    <a class="btn ghost" href="/academy/account/login.html">الذهاب إلى تسجيل الدخول</a>
+  </section>
+
+  <section class="card" id="main" hidden>
+    <h1>تحديث البريد الإلكتروني</h1>
+    <p class="sub">اكتب بريدك الرسمي ليحلّ محلّ البريد الافتراضي. سنرسل إليه رابط تأكيد، ولا يتغير البريد إلا بعد الضغط عليه.</p>
+
+    <div class="current">
+      <span class="k">بريد الدخول الحالي</span>
+      <span><bdi id="curEmail">—</bdi> <span id="curTag" class="tag"></span></span>
+    </div>
+
+    <div id="pending" class="msg info" hidden>
+      <div>
+        بانتظار التأكيد: أُرسل رابط إلى <bdi id="pendingEmail"></bdi>. افتح بريدك واضغط الرابط لإتمام التغيير.
+        <div class="row">
+          <button type="button" class="ghost" id="resendBtn">إعادة إرسال الرابط</button>
+        </div>
+      </div>
+    </div>
+
+    <form id="form" novalidate autocomplete="off">
+      <label for="newEmail">البريد الإلكتروني الرسمي الجديد</label>
+      <input id="newEmail" class="ltr" type="email" inputmode="email" autocomplete="email" maxlength="254" placeholder="name@example.edu.sa" required>
+
+      <label for="newEmail2">أعد كتابة البريد الجديد</label>
+      <input id="newEmail2" class="ltr" type="email" inputmode="email" autocomplete="off" maxlength="254" required>
+
+      <label for="pwd">كلمة المرور الحالية</label>
+      <input id="pwd" class="ltr" type="password" autocomplete="current-password" maxlength="128" required>
+      <div class="hint">نطلبها للتأكد أنك صاحب الحساب. لن تتغير كلمة المرور في هذه الخطوة.</div>
+
+      <button class="primary" id="submitBtn" type="submit">إرسال رابط التأكيد</button>
+    </form>
+
+    <div id="msg" class="msg" hidden role="status" aria-live="polite"><div id="msgText"></div></div>
+
+    <div class="note">
+      بعد التأكيد تدخل بالبريد الجديد وكلمة المرور نفسها. تأكد من كتابة البريد بدقة؛ فالرابط يصل إليه وحده.
+    </div>
+  </section>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+(function(){
+  'use strict';
+  // مفتاح عام (publishable) فقط. لا تضع أي مفتاح سري في الواجهة.
+  var SUPABASE_URL = 'https://suvpaunulhqfoclepwoz.supabase.co';
+  var SUPABASE_ANON_KEY = 'sb_publishable_owtViRnQVEiBN3J3yQtpbw_cq-vwR7b';
+  var VIRTUAL_DOMAIN = '@cyberpath.edu';
+  var REDIRECT = location.origin + location.pathname;
+
+  var $ = function(id){ return document.getElementById(id); };
+  var sb = (window.supabase && window.supabase.createClient)
+    ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
+
+  var state = { email: '', busy: false };
+
+  function show(id){ ['loading','needLogin','main'].forEach(function(x){ $(x).hidden = (x !== id); }); }
+  function say(type, text){ var m = $('msg'); m.className = 'msg ' + type; $('msgText').textContent = text; m.hidden = false; }
+  function clearMsg(){ $('msg').hidden = true; }
+  function isVirtual(e){ return String(e||'').toLowerCase().slice(-VIRTUAL_DOMAIN.length) === VIRTUAL_DOMAIN; }
+  function normEmail(s){ return String(s||'').trim().toLowerCase(); }
+  function validEmail(s){
+    return s.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(s);
+  }
+  function setBusy(b){ state.busy = b; $('submitBtn').disabled = b; $('submitBtn').textContent = b ? 'جارٍ الإرسال…' : 'إرسال رابط التأكيد'; }
+
+  function paintCurrent(user){
+    state.email = user.email || '';
+    $('curEmail').textContent = state.email || '—';
+    var tag = $('curTag');
+    if (isVirtual(state.email)) { tag.className = 'tag virtual'; tag.textContent = 'افتراضي'; }
+    else { tag.className = 'tag official'; tag.textContent = 'رسمي'; }
+    var pend = user.new_email;
+    if (pend) { $('pendingEmail').textContent = pend; $('pending').hidden = false; $('pending').dataset.email = pend; }
+    else { $('pending').hidden = true; $('pending').dataset.email = ''; }
+  }
+
+  function friendly(err){
+    var code = String((err && (err.code || err.error_code)) || '').toLowerCase();
+    var msg  = String((err && err.message) || '').toLowerCase();
+    var st   = err && err.status;
+    if (code === 'email_exists' || code === 'user_already_exists' || msg.indexOf('already been registered') >= 0 || msg.indexOf('already registered') >= 0)
+      return 'هذا البريد مرتبط بحساب آخر. استخدم بريدًا غيره أو راجع المشرف.';
+    if (code === 'over_email_send_rate_limit' || code === 'over_request_rate_limit' || st === 429)
+      return 'تجاوزت حدّ الإرسال مؤقتًا. انتظر بضع دقائق ثم حاول مرة أخرى.';
+    if (code === 'email_address_invalid' || msg.indexOf('invalid') >= 0 && msg.indexOf('email') >= 0)
+      return 'صيغة البريد غير مقبولة. تأكد من كتابته بدقة.';
+    if (code === 'same_email' || msg.indexOf('same') >= 0 && msg.indexOf('email') >= 0)
+      return 'البريد الجديد مطابق للحالي.';
+    if (code === 'email_address_not_authorized')
+      return 'تعذّر الإرسال إلى هذا البريد حاليًا. راجع المشرف.';
+    return 'تعذّر إتمام الطلب. حاول لاحقًا أو راجع المشرف.';
+  }
+
+  async function submit(ev){
+    ev.preventDefault();
+    if (state.busy) return;
+    clearMsg();
+    var n1 = normEmail($('newEmail').value), n2 = normEmail($('newEmail2').value), pwd = $('pwd').value;
+
+    if (!n1 || !n2 || !pwd){ say('warn','أكمل جميع الحقول.'); return; }
+    if (!validEmail(n1)){ say('warn','صيغة البريد غير صحيحة.'); return; }
+    if (n1 !== n2){ say('warn','البريدان غير متطابقين.'); return; }
+    if (isVirtual(n1)){ say('warn','اكتب بريدك الرسمي، لا البريد الافتراضي للمنصة.'); return; }
+    if (n1 === normEmail(state.email)){ say('warn','هذا هو بريدك الحالي بالفعل.'); return; }
+    if (!sb){ say('bad','تعذّر الاتصال بالخدمة. حدّث الصفحة وحاول مرة أخرى.'); return; }
+
+    setBusy(true);
+    try {
+      // إعادة التحقق من كلمة المرور قبل أي تغيير
+      var re = await sb.auth.signInWithPassword({ email: state.email, password: pwd });
+      $('pwd').value = '';
+      if (re.error) {
+        var c = String(re.error.code || '').toLowerCase();
+        say('bad', (re.error.status === 429 || c.indexOf('rate') >= 0)
+          ? 'محاولات كثيرة. انتظر قليلًا ثم حاول مرة أخرى.'
+          : 'كلمة المرور الحالية غير صحيحة.');
+        return;
+      }
+      var up = await sb.auth.updateUser({ email: n1 }, { emailRedirectTo: REDIRECT });
+      if (up.error) { say('bad', friendly(up.error)); return; }
+      var u = (up.data && up.data.user) || {};
+      paintCurrent(u.email ? u : { email: state.email, new_email: n1 });
+      $('newEmail').value = ''; $('newEmail2').value = '';
+      say('ok', 'أرسلنا رابط التأكيد إلى ' + n1 + '. افتح بريدك واضغط الرابط. إلى أن تؤكد يبقى الدخول ببيانات الدخول الحالية.');
+    } catch (e) {
+      say('bad', 'تعذّر الاتصال. تحقق من الإنترنت وحاول مرة أخرى.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function resend(){
+    var target = $('pending').dataset.email;
+    if (!target || state.busy || !sb) return;
+    clearMsg(); setBusy(true);
+    try {
+      var r = await sb.auth.resend({ type: 'email_change', email: target, options: { emailRedirectTo: REDIRECT } });
+      if (r.error) say('bad', friendly(r.error));
+      else say('ok', 'أُعيد إرسال الرابط إلى ' + target + '.');
+    } catch (e) { say('bad', 'تعذّر الاتصال. حاول مرة أخرى.'); }
+    finally { setBusy(false); }
+  }
+
+  function linkErrorFromUrl(){
+    var h = (location.hash || '').replace(/^#/, ''), q = (location.search || '').replace(/^\?/, '');
+    var p = new URLSearchParams(h + '&' + q);
+    if (p.get('error') || p.get('error_code')) {
+      return (p.get('error_code') === 'otp_expired')
+        ? 'انتهت صلاحية رابط التأكيد أو سبق استخدامه. أعد إرسال الطلب من هنا.'
+        : 'تعذّر تأكيد الرابط. أعد إرسال الطلب من هنا.';
+    }
+    return null;
+  }
+
+  async function init(){
+    $('form').addEventListener('submit', submit);
+    $('resendBtn').addEventListener('click', resend);
+    if (!sb){ show('needLogin'); return; }
+    var linkErr = linkErrorFromUrl();
+    try {
+      var s = await sb.auth.getSession();
+      if (!s.data || !s.data.session){ show('needLogin'); return; }
+      var g = await sb.auth.getUser();           // قراءة حديثة من الخادم
+      var user = (g.data && g.data.user) || s.data.session.user;
+      paintCurrent(user);
+      show('main');
+      if (linkErr) say('warn', linkErr);
+      else if (/type=email_change|type=email/.test(location.hash + location.search) && !user.new_email && !isVirtual(user.email))
+        say('ok', 'تم تأكيد بريدك الجديد. ادخل من الآن ببريدك الجديد وكلمة المرور نفسها.');
+    } catch (e) { show('needLogin'); }
+  }
+  init();
+})();
+</script>
+</body>
+</html>
