@@ -419,6 +419,25 @@ export async function init({ supabase, root, role }) {
   logSection.append(refreshLog, logList);
   main.append(logSection);
 
+  // ---- إدارة الجلسات المجدولة (قسم مستقل مضاف) ----
+  const sessionsSection = make("section", "role-workspace-note cp-admin-panel cp-admin-panel--sessions");
+  sessionsSection.append(
+    make("h2", "", "إدارة الجلسات المجدولة"),
+    make(
+      "p",
+      "",
+      "تعرض الجلسات المجدولة وغير الملغاة. يُنفَّذ إنهاء الجلسة عبر الدالة close_class_session في الخادم، وللخادم القرار النهائي في قبول الإنهاء أو رفضه."
+    )
+  );
+  const sessionsRefresh = button("تحديث الجلسات", "cp-admin-button cp-admin-secondary");
+  const sessionsMessage = make("p", "cp-admin-message");
+  sessionsMessage.setAttribute("role", "status");
+  sessionsMessage.setAttribute("aria-live", "polite");
+  sessionsMessage.hidden = true;
+  const sessionsList = make("div", "cp-admin-log");
+  sessionsSection.append(sessionsRefresh, sessionsMessage, sessionsList);
+  main.append(sessionsSection);
+
     // C2: Admin-only correction of saved attendance.
   const correctionSection = make("section", "role-workspace-note");
   const correctionTitle = make("h2", "", "تصحيح سجل حضور جلسة مكتملة");
@@ -822,6 +841,129 @@ root.append(main);
       refreshCorrectionSessions.disabled = false;
     }
   });
+
+// ===== إدارة الجلسات المجدولة (منطق القسم المضاف) =====
+  // close_class_session قد ترجع نتيجة طبيعية (بلا خطأ) فيها closed = false وسبب الرفض،
+  // لذلك لا يُعلن النجاح إلا إذا كانت closed === true. اسم المعامل p_session_id وحقول النتيجة
+  // (closed, missing_count, result_message) مثبتة من مراجعة تعريف الدالة، لا من الملفات المرفقة هنا.
+  const CLOSE_SESSION_RPC = "close_class_session";
+  const CLOSE_SESSION_ARG = "p_session_id";
+  let sessionsLoading = false;
+  let sessionClosing = false;
+
+  const loadScheduledSessions = async () => {
+    if (sessionsLoading) return false;
+    sessionsLoading = true;
+    sessionsRefresh.disabled = true;
+    sessionsMessage.hidden = true;
+    sessionsList.replaceChildren(make("p", "", "جارٍ تحميل الجلسات..."));
+    try {
+      const { data, error } = await supabase
+        .from("class_sessions")
+        .select("session_id,title,starts_at,status,canceled_at")
+        .eq("status", "scheduled")
+        .is("canceled_at", null)
+        .order("starts_at", { ascending: false })
+        .limit(100);
+      if (error) throw error;
+      const sessions = Array.isArray(data) ? data : [];
+      sessionsList.replaceChildren();
+      if (!sessions.length) {
+        sessionsList.append(make("p", "", "لا توجد جلسات مجدولة."));
+        return true;
+      }
+      sessions.forEach((session) => {
+        const item = make("article", "cp-admin-log-item");
+        const when = session.starts_at
+          ? new Date(session.starts_at).toLocaleString("ar-SA")
+          : "وقت غير متاح";
+        const startsAt = session.starts_at ? new Date(session.starts_at) : null;
+        const hasValidStart = !!startsAt && Number.isFinite(startsAt.getTime());
+        const canClose = hasValidStart && startsAt.getTime() <= Date.now();
+        const sessionStateLabel = !hasValidStart
+          ? "scheduled — وقت البداية غير صالح"
+          : canClose
+            ? "scheduled — تجاوزت وقت البداية"
+            : "scheduled — لم يحن وقت البداية";
+        const closeButton = button(canClose ? "إنهاء الجلسة" : "متاحة بعد وقت البداية");
+        closeButton.disabled = !canClose;
+        closeButton.dataset.canClose = canClose ? "true" : "false";
+        if (!canClose) {
+          closeButton.title = session.starts_at
+            ? "لا يمكن إنهاء الجلسة قبل وقت بدايتها."
+            : "وقت بداية الجلسة غير متاح؛ تعذر إتاحة الإنهاء بأمان.";
+        }
+        closeButton.addEventListener("click", () => closeScheduledSession(session));
+        item.append(
+          make("h3", "", session.title || "جلسة"),
+          make("p", "", `${when} | الحالة: ${sessionStateLabel}`),
+          closeButton
+        );
+        sessionsList.append(item);
+      });
+      setMessage(sessionsMessage, `تم تحميل ${sessions.length} جلسة.`, false);
+      return true;
+    } catch (error) {
+      sessionsList.replaceChildren();
+      setMessage(sessionsMessage, `تعذر تحميل الجلسات: ${error?.message || "خطأ غير متوقع"}`, true);
+      return false;
+    } finally {
+      sessionsLoading = false;
+      sessionsRefresh.disabled = false;
+    }
+  };
+
+  const closeScheduledSession = async (session) => {
+    if (sessionClosing || sessionsLoading) return;
+    const label = session.title || "جلسة";
+    if (!window.confirm(`تأكيد إنهاء الجلسة «${label}»؟ سيتم تنفيذ الإنهاء في الخادم.`)) return;
+    sessionClosing = true;
+    sessionsRefresh.disabled = true;
+    sessionsList.querySelectorAll("button").forEach((node) => { node.disabled = true; });
+    sessionsMessage.hidden = true;
+    try {
+      const { data, error } = await supabase.rpc(CLOSE_SESSION_RPC, {
+        [CLOSE_SESSION_ARG]: session.session_id
+      });
+      if (error) throw error;
+      const result = Array.isArray(data) ? data[0] : data;
+      const closed = result?.closed === true;
+      const reloaded = await loadScheduledSessions();
+      if (!closed) {
+        const reasonCode = result?.result_message || "";
+        const reasonMessages = {
+          attendance_incomplete: "تعذر إنهاء الجلسة لأن رصد الحضور غير مكتمل. أكمل رصد الحضور ثم أعد المحاولة."
+        };
+        const reason = reasonMessages[reasonCode] || "رفض الخادم إنهاء الجلسة؛ تحقق من حالة الجلسة واكتمال متطلباتها.";
+        const missing =
+          result?.missing_count != null && Number.isFinite(Number(result.missing_count))
+            ? ` عدد سجلات الحضور الناقصة: ${Number(result.missing_count)}.`
+            : "";
+        setMessage(sessionsMessage, `لم تُنهَ الجلسة «${label}»: ${reason}${missing}`, true);
+        return;
+      }
+      setMessage(
+        sessionsMessage,
+        reloaded
+          ? `تم إنهاء الجلسة «${label}» وتحديث القائمة.`
+          : "تم تنفيذ الإنهاء، لكن تعذر تحديث القائمة. اضغط «تحديث الجلسات».",
+        !reloaded
+      );
+      // تحديث قائمة الجلسات المكتملة لتظهر الجلسة فوراً في قسم تصحيح السجلات.
+      await loadCompletedCorrectionSessions();
+    } catch (error) {
+      setMessage(sessionsMessage, `تعذر إنهاء الجلسة: ${error?.message || "خطأ غير متوقع"}`, true);
+    } finally {
+      sessionClosing = false;
+      sessionsRefresh.disabled = false;
+      sessionsList.querySelectorAll("button").forEach((node) => {
+        node.disabled = node.dataset.canClose !== "true";
+      });
+    }
+  };
+
+  sessionsRefresh.addEventListener("click", loadScheduledSessions);
+  loadScheduledSessions();
 
 const loadEffectivePolicy = async (courseId) => {
     effectiveBox.replaceChildren();
