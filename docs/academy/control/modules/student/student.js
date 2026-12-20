@@ -289,21 +289,42 @@ function renderAttendanceSummary(root, sessions, attendanceRecords, sessionsErro
 
   if (subhead) {
     subhead.textContent =
-      "الدرجات غير متاحة حالياً؛ ملخص الحضور محسوب وفق سياسة الحضور المعتمدة لكل مقرر.";
+      "الدرجات غير متاحة حالياً. مؤشرات الحضور أدناه من الخادم عبر get_my_attendance_summary دون إعادة حساب في المتصفح.";
   }
 
   card.querySelector("[data-cp-attendance-summary]")?.remove();
 
   const summary = document.createElement("div");
   summary.dataset.cpAttendanceSummary = "1";
-  summary.className = "subhead";
+  summary.className = "cp-attendance-summary-panel";
+
+  const formatUnits = (value) => {
+    if (value === null || value === undefined || value === "") return "—";
+    const n = Number(value);
+    return Number.isFinite(n) ? n.toFixed(2) : "—";
+  };
+
+  const formatPct = (value) => {
+    if (value === null || value === undefined || value === "") return "—";
+    const n = Number(value);
+    return Number.isFinite(n) ? `${n.toFixed(2)}%` : "—";
+  };
+
+  const fieldOrMissing = (row, key, label, formatter) => {
+    if (!Object.prototype.hasOwnProperty.call(row, key)) {
+      return `${label}: الحقل غير موجود في استجابة الخادم`;
+    }
+    return `${label}: ${formatter(row[key])}`;
+  };
 
   if (summaryError) {
     const message = document.createElement("p");
+    message.className = "subhead";
     message.textContent = "تعذر تحميل ملخص الحضور المحسوب. حاول لاحقاً.";
     summary.append(message);
   } else if (!summaryRows.length) {
     const message = document.createElement("p");
+    message.className = "subhead";
     message.textContent = "لا توجد مقررات مرتبطة بحسابك لعرض ملخص الحضور.";
     summary.append(message);
   } else {
@@ -315,44 +336,128 @@ function renderAttendanceSummary(root, sessions, attendanceRecords, sessionsErro
       heading.textContent = row.out_course_title || "مقرر تدريبي";
       course.append(heading);
 
-      const line = text => {
+      const line = (text) => {
         const p = document.createElement("p");
+        p.className = "subhead";
         p.textContent = text;
         course.append(p);
       };
 
-      if (row.out_policy_status === "policy_incomplete") {
-        line("سياسة الحضور غير مكتملة؛ لم تُحتسب نسبة الغياب أو حالة التجاوز.");
+      const policyStatus = row.out_policy_status;
+      if (policyStatus === "policy_incomplete") {
+        line("حالة سياسة الحضور: غير مكتملة (policy_incomplete).");
+        line(
+          "سبب العرض المحدود: السياسة لا تسمح باحتساب نسبة الغياب أو حالة التجاوز أو مستويات الإنذار حتى تُستكمل إعدادات السياسة (مثل الوحدات المخططة) من جهة الأكاديمية."
+        );
+        if (Object.prototype.hasOwnProperty.call(row, "out_planned_units")) {
+          line(`الوحدات المخططة كما أرجعها الخادم: ${formatUnits(row.out_planned_units)}`);
+        }
+        if (Object.prototype.hasOwnProperty.call(row, "out_planned")) {
+          line(`مؤشر اكتمال التخطيط (out_planned): ${String(row.out_planned)}`);
+        }
+        // Do not show absence_pct / exceeded / warning as authoritative when incomplete.
+        line(fieldOrMissing(row, "out_present_units", "وحدات الحضور", formatUnits));
+        line(fieldOrMissing(row, "out_absent_units", "وحدات الغياب المسجل", formatUnits));
+        line(fieldOrMissing(row, "out_late_units", "وحدات التأخر الخام", formatUnits));
+        line(
+          fieldOrMissing(
+            row,
+            "out_late_converted_units",
+            "وحدات التأخر المحوّلة إلى غياب",
+            formatUnits
+          )
+        );
+        line(
+          fieldOrMissing(row, "out_late_remainder_units", "رصيد التأخر المتبقي", formatUnits)
+        );
+        line(fieldOrMissing(row, "out_excused_units", "وحدات بعذر (خارج بسط الغياب)", formatUnits));
+        line(
+          fieldOrMissing(
+            row,
+            "out_unrecorded_sessions",
+            "جلسات مؤهلة لم يُسجل حضورها",
+            (v) => (v == null || v === "" ? "—" : String(v))
+          )
+        );
       } else {
-        const units = value =>
-          value == null ? "—" : Number(value).toFixed(2);
+        if (policyStatus) {
+          line(`حالة سياسة الحضور: ${String(policyStatus)}`);
+        }
+        line(fieldOrMissing(row, "out_planned_units", "الوحدات المخططة", formatUnits));
+        line(fieldOrMissing(row, "out_eligible_units", "الوحدات المؤهلة", formatUnits));
+        line(fieldOrMissing(row, "out_present_units", "وحدات الحضور", formatUnits));
+        line(fieldOrMissing(row, "out_absent_units", "وحدات الغياب المسجل", formatUnits));
+        line(fieldOrMissing(row, "out_late_units", "وحدات التأخر الخام", formatUnits));
+        line(
+          fieldOrMissing(
+            row,
+            "out_late_converted_units",
+            "وحدات التأخر المحوّلة إلى غياب",
+            formatUnits
+          )
+        );
+        line(
+          fieldOrMissing(row, "out_late_remainder_units", "رصيد التأخر المتبقي", formatUnits)
+        );
+        line(
+          fieldOrMissing(
+            row,
+            "out_effective_absence_units",
+            "وحدات الغياب الفعلية",
+            formatUnits
+          )
+        );
+        line(fieldOrMissing(row, "out_absence_pct", "نسبة الغياب", formatPct));
+        if (Object.prototype.hasOwnProperty.call(row, "out_threshold_pct")) {
+          line(`حد الغياب المعتمد من السياسة: ${formatPct(row.out_threshold_pct)}`);
+        }
+        line(
+          fieldOrMissing(
+            row,
+            "out_remaining_units",
+            "الوحدات المتبقية قبل تجاوز الحد",
+            formatUnits
+          )
+        );
+        line(fieldOrMissing(row, "out_excused_units", "وحدات بعذر (خارج بسط الغياب)", formatUnits));
 
-        line(`الوحدات المخططة: ${units(row.out_planned_units)}`);
-        line(`الوحدات المؤهلة: ${units(row.out_eligible_units)}`);
-        line(`وحدات الغياب الفعلية: ${units(row.out_effective_absence_units)}`);
-        line(`نسبة الغياب: ${row.out_absence_pct == null
-          ? "—"
-          : `${Number(row.out_absence_pct).toFixed(2)}%`}`);
-        line(`الوحدات المتبقية قبل تجاوز الحد: ${units(row.out_remaining_units)}`);
-
-        if (row.out_warning_level === 1) {
-          line("تنبيه: وصلت نسبة الغياب إلى مستوى التحذير الأول.");
-        } else if (row.out_warning_level === 2) {
-          line("تنبيه: وصلت نسبة الغياب إلى مستوى التحذير الثاني.");
+        const warning = Number(row.out_warning_level);
+        if (warning === 1) {
+          line("مؤشر الإنذار: المستوى الأول.");
+        } else if (warning === 2) {
+          line("مؤشر الإنذار: المستوى الثاني.");
+        } else if (
+          Object.prototype.hasOwnProperty.call(row, "out_warning_level") &&
+          row.out_warning_level != null &&
+          row.out_warning_level !== "" &&
+          warning !== 0
+        ) {
+          line(`مؤشر الإنذار: ${String(row.out_warning_level)}`);
         }
 
         if (row.out_exceeded === true) {
           line("تم تجاوز حد الغياب المسموح.");
+        } else if (row.out_exceeded === false) {
+          line("لم يتم تجاوز حد الغياب المسموح.");
         }
 
         if (row.out_over_planned === true) {
-          line("تنبيه: مجموع الجلسات المكتملة تجاوز الوحدات المخططة.");
+          line("تنبيه: مجموع أوزان الجلسات المكتملة تجاوز الوحدات المخططة.");
         }
+
+        line(
+          fieldOrMissing(
+            row,
+            "out_unrecorded_sessions",
+            "جلسات مؤهلة لم يُسجل حضورها",
+            (v) => (v == null || v === "" ? "—" : String(v))
+          )
+        );
       }
 
-      line(`جلسات مؤهلة لم يُسجل حضورها: ${row.out_unrecorded_sessions ?? 0}`);
       summary.append(course);
     });
+
   }
 
   card.append(summary);
