@@ -1,4 +1,4 @@
-const numberValue = (value) => {
+﻿const numberValue = (value) => {
   if (value === "" || value === null || value === undefined) return null;
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : null;
@@ -66,7 +66,7 @@ export async function init({ supabase, root, role }) {
       --cp-soft: #f7fafc;
       box-sizing: border-box;
       width: 100%;
-      max-width: 1480px;
+      max-width: none;
       margin-inline: auto;
       padding: clamp(16px, 2.4vw, 34px);
       color: var(--cp-ink);
@@ -312,6 +312,24 @@ export async function init({ supabase, root, role }) {
       font: 12px/1.7 Consolas, monospace;
     }
     .admin-workspace [hidden] { display: none !important; }
+    .admin-workspace .cp-admin-shell { display:grid; grid-template-columns:260px minmax(0,1fr); gap:18px; align-items:start; }
+    .admin-workspace .cp-admin-sidebar { position:sticky; top:16px; padding:16px; border-radius:16px; background:var(--cp-navy); color:#fff; }
+    .admin-workspace .cp-admin-brand { padding:4px 8px 16px; border-bottom:1px solid rgba(255,255,255,.12); margin-bottom:12px; }
+    .admin-workspace .cp-admin-brand strong { display:block; font-size:17px; }
+    .admin-workspace .cp-admin-brand span { display:block; margin-top:5px; color:#a9c0d0; font-size:11px; }
+    .admin-workspace .cp-admin-nav-group { margin:14px 0 6px; color:#77dce1; font-size:11px; font-weight:700; }
+    .admin-workspace .cp-admin-nav { display:grid; gap:4px; }
+    .admin-workspace .cp-admin-nav button { width:100%; padding:10px 11px; border:0; border-radius:9px; background:transparent; color:#dce8ef; text-align:right; font:inherit; font-size:12px; cursor:pointer; }
+    .admin-workspace .cp-admin-nav button:hover { background:rgba(255,255,255,.08); }
+    .admin-workspace .cp-admin-nav button[aria-current="page"] { background:rgba(20,184,197,.18); color:#fff; box-shadow:inset -3px 0 #14b8c5; }
+    .admin-workspace .cp-admin-content { min-width:0; }
+    .admin-workspace .cp-admin-topbar { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:14px; padding:13px 16px; border:1px solid var(--cp-line); border-radius:12px; background:#fff; }
+    .admin-workspace .cp-admin-topbar strong { color:var(--cp-ink); font-size:14px; }
+    .admin-workspace .cp-admin-topbar span { color:var(--cp-muted); font-size:12px; }
+    .admin-workspace .cp-admin-page[hidden] { display:none !important; }
+    .admin-workspace .cp-admin-placeholder { padding:22px; border:1px dashed #cbd9e2; border-radius:14px; background:#fff; color:var(--cp-muted); line-height:1.9; }
+    .admin-workspace .cp-admin-placeholder h2 { margin:0 0 8px; color:var(--cp-ink); font-size:18px; }
+    @media (max-width: 900px) { .admin-workspace .cp-admin-shell { grid-template-columns:220px minmax(0,1fr); } }
     @media (max-width: 680px) {
       .admin-workspace { padding: 14px; }
       .admin-workspace .cp-admin-form,
@@ -319,6 +337,10 @@ export async function init({ supabase, root, role }) {
       .admin-workspace .cp-admin-form button { width: 100%; justify-self: stretch; }
       .admin-workspace .role-workspace-note { padding: 17px; }
       .admin-workspace .role-workspace-header { padding: 22px 18px; }
+      .admin-workspace .cp-admin-shell { grid-template-columns:minmax(0,1fr); }
+      .admin-workspace .cp-admin-sidebar { position:static; }
+      .admin-workspace .cp-admin-nav { grid-template-columns:repeat(2,minmax(0,1fr)); }
+      .admin-workspace .cp-admin-nav-group { grid-column:1/-1; }
     }
   `;
 
@@ -615,8 +637,806 @@ export async function init({ supabase, root, role }) {
   );
 
   correctionSection.append(correctionTitle, correctionIntro, correctionForm);
-  main.append(correctionSection);
-root.append(main);
+
+  // Admin shell: organize the existing, working administration panels without
+  // changing their Supabase calls, RPCs, permissions, or event handlers.
+  const shell = make("div", "cp-admin-shell");
+  const sidebar = make("aside", "cp-admin-sidebar");
+  sidebar.setAttribute("aria-label", "قائمة الإدارة الرئيسية");
+  const brand = make("div", "cp-admin-brand");
+  brand.append(make("strong", "", "CyberPath LMS"), make("span", "", "مركز الإدارة العامة"));
+  const nav = make("nav", "cp-admin-nav");
+  const content = make("div", "cp-admin-content");
+  const topbar = make("div", "cp-admin-topbar");
+  const pageTitle = make("strong", "", "الرئيسية ونظرة عامة");
+  topbar.append(pageTitle, make("span", "", "بوابة الإدارة"));
+  content.append(topbar);
+
+  const academicSection = make("div", "cp-admin-placeholder");
+  const academicTitle = make("h2", "", "الفصول الدراسية");
+  const academicIntro = make("p", "", "عرض الفصول المسجلة في التقويم الأكاديمي.");
+  const academicMessage = make("p", "");
+  academicMessage.setAttribute("aria-live", "polite");
+  const academicList = make("div", "cp-admin-terms-list");
+  academicSection.append(academicTitle, academicIntro, academicMessage, academicList);
+
+  let academicTermsLoaded = false;
+
+  const loadAcademicTerms = async () => {
+    if (academicTermsLoaded) return;
+
+    academicMessage.hidden = false;
+    academicMessage.textContent = "جارٍ تحميل الفصول الدراسية...";
+    academicMessage.dataset.state = "";
+    academicList.replaceChildren();
+
+    try {
+      const { data, error } = await supabase
+        .from("academic_terms")
+        .select("term_id, name, academic_year, term_code, starts_on, ends_on, is_current, is_active")
+        .order("academic_year", { ascending: false })
+        .order("term_code", { ascending: false });
+
+      if (error) throw error;
+
+      if (!data || data.length === 0) {
+        academicMessage.textContent = "لا توجد فصول دراسية مسجلة.";
+        academicTermsLoaded = true;
+        return;
+      }
+
+      for (const term of data) {
+        const card = make("div", "cp-admin-placeholder");
+        const title = make("h3", "", term.name || "فصل دون اسم");
+        const details = make("p", "", `السنة: ${term.academic_year} · الرمز: ${term.term_code}`);
+        const dates = make("p", "", `من ${term.starts_on || "غير محدد"} إلى ${term.ends_on || "غير محدد"}`);
+        const flags = [];
+
+        if (term.is_current) flags.push("الفصل الحالي");
+        flags.push(term.is_active ? "نشط" : "غير نشط");
+
+        const state = make("p", "", flags.join(" · "));
+        card.append(title, details, dates, state);
+        academicList.append(card);
+      }
+
+      academicMessage.textContent = `عدد الفصول: ${data.length}`;
+      academicTermsLoaded = true;
+    } catch (error) {
+      academicMessage.textContent = error?.message || "تعذر تحميل الفصول الدراسية.";
+      academicMessage.dataset.state = "error";
+    }
+  };
+
+  // ===== خطط القروبات التدريبية (قراءة جداول + RPC معتمدة) =====
+  const ACADEMIC_DIPLOMA_PATHS = [
+    { id: "6b6c73af-9699-44e0-a9eb-fb8ad3a4b8a9", label: "Cybersecurity" },
+    { id: "e405540d-2471-406d-8011-c01bc408b53a", label: "Computer Science" }
+  ];
+
+  const plansSection = make("section", "role-workspace-note cp-admin-panel");
+  plansSection.append(
+    make("h2", "", "خطط القروبات التدريبية"),
+    make(
+      "p",
+      "",
+      "عرض خطط المجموعات 1–13 حسب التخصص. المجموعات 1–5 للعرض فقط. المجموعات 6–13 تدعم إنشاء مسودة وتعديل الفصل والترتيب ثم النشر أو الإلغاء عبر الدوال المعتمدة."
+    )
+  );
+
+  const plansForm = make("div", "cp-admin-form");
+  const groupField = make("label", "cp-admin-field");
+  groupField.append(make("span", "", "رقم القروب (1–13)"));
+  const groupSelect = make("select");
+  groupSelect.name = "training_group";
+  groupSelect.append(new Option("جارٍ تحميل المجموعات...", ""));
+  groupField.append(groupSelect);
+
+  const pathField = make("label", "cp-admin-field");
+  pathField.append(make("span", "", "المسار / التخصص"));
+  const pathSelect = make("select");
+  pathSelect.name = "path_id";
+  pathSelect.append(new Option("اختر المسار", ""));
+  ACADEMIC_DIPLOMA_PATHS.forEach((p) => pathSelect.append(new Option(p.label, p.id)));
+  pathField.append(pathSelect);
+
+  const plansRefresh = button("تحديث الخطط", "cp-admin-button cp-admin-secondary");
+  plansForm.append(groupField, pathField, plansRefresh);
+
+  const draftForm = make("div", "cp-admin-form");
+  const summaryField = make("label", "cp-admin-field");
+  summaryField.append(make("span", "", "ملخص التغيير عند إنشاء المسودة"));
+  const summaryInput = make("input");
+  summaryInput.type = "text";
+  summaryInput.name = "change_summary";
+  summaryInput.placeholder = "مثال: إعادة توزيع مقررات الفصل 3";
+  summaryField.append(summaryInput);
+  const createDraftBtn = button("إنشاء مسودة من الخطة الحالية");
+  createDraftBtn.disabled = true;
+  draftForm.append(summaryField, createDraftBtn);
+  draftForm.hidden = true;
+
+  const plansMessage = make("p", "cp-admin-message");
+  plansMessage.hidden = true;
+  plansMessage.setAttribute("aria-live", "polite");
+
+  const versionsList = make("div", "cp-admin-log");
+  const coursesBox = make("div", "cp-admin-log");
+  coursesBox.append(make("p", "", "اختر إصدار خطة لعرض مقررات الفصول العشرة."));
+
+  plansSection.append(plansForm, draftForm, plansMessage, make("h3", "", "إصدارات الخطة"), versionsList, make("h3", "", "مقررات الإصدار"), coursesBox);
+
+  let trainingGroups = [];
+  let planVersions = [];
+  let planCourses = [];
+  let selectedVersionId = null;
+  let plansBusy = false;
+
+  const setPlansMessage = (text, isError = false) => {
+    plansMessage.hidden = false;
+    plansMessage.textContent = text;
+    if (isError) plansMessage.dataset.state = "error";
+    else delete plansMessage.dataset.state;
+  };
+
+  const selectedGroupNumber = () => {
+    const n = Number(groupSelect.value);
+    return Number.isFinite(n) ? n : null;
+  };
+
+  const isFlexibleGroup = (n) => n >= 6 && n <= 13;
+
+  const statusLabel = (status) => {
+    const map = {
+      draft: "مسودة",
+      published: "منشورة",
+      locked: "مقفلة",
+      superseded: "مستبدلة"
+    };
+    return map[status] || status || "—";
+  };
+
+  const loadTrainingGroups = async () => {
+    groupSelect.replaceChildren(new Option("جارٍ التحميل...", ""));
+    const { data, error } = await supabase
+      .from("training_groups")
+      .select("training_group_id, group_number, status")
+      .gte("group_number", 1)
+      .lte("group_number", 13)
+      .order("group_number", { ascending: true });
+    if (error) throw error;
+    trainingGroups = Array.isArray(data) ? data : [];
+    groupSelect.replaceChildren(new Option("اختر القروب", ""));
+    trainingGroups.forEach((g) => {
+      const n = g.group_number;
+      const tag = isFlexibleGroup(n) ? "مرن" : "تاريخي — عرض فقط";
+      groupSelect.append(
+        new Option(`قروب ${n} (${g.status || "—"}) — ${tag}`, String(n))
+      );
+    });
+  };
+
+  const loadPlanVersions = async () => {
+    versionsList.replaceChildren(make("p", "", "جارٍ تحميل الإصدارات..."));
+    coursesBox.replaceChildren(make("p", "", "اختر إصدار خطة لعرض المقررات."));
+    selectedVersionId = null;
+    planVersions = [];
+    planCourses = [];
+
+    const groupNumber = selectedGroupNumber();
+    const pathId = pathSelect.value;
+    if (!groupNumber || !pathId) {
+      versionsList.replaceChildren(make("p", "", "اختر القروب والمسار أولًا."));
+      return;
+    }
+
+    const group = trainingGroups.find((g) => Number(g.group_number) === groupNumber);
+    if (!group) {
+      versionsList.replaceChildren(make("p", "", "المجموعة غير موجودة في القائمة."));
+      return;
+    }
+
+    const { data, error } = await supabase
+      .from("training_group_plan_versions")
+      .select(
+        "plan_version_id, training_group_id, path_id, version_number, plan_mode, version_status, is_current, based_on_version_id, change_summary, created_at, published_at"
+      )
+      .eq("training_group_id", group.training_group_id)
+      .eq("path_id", pathId)
+      .order("version_number", { ascending: false });
+
+    if (error) throw error;
+    planVersions = Array.isArray(data) ? data : [];
+    versionsList.replaceChildren();
+
+    if (!planVersions.length) {
+      versionsList.append(make("p", "", "لا توجد إصدارات خطة لهذا القروب والمسار."));
+      return;
+    }
+
+    const flexible = isFlexibleGroup(groupNumber);
+
+    planVersions.forEach((v) => {
+      const item = make("article", "cp-admin-log-item");
+      const title = make(
+        "h3",
+        "",
+        `إصدار ${v.version_number} — ${statusLabel(v.version_status)}${v.is_current ? " — الحالية" : ""}`
+      );
+      const meta = make(
+        "p",
+        "",
+        `النمط: ${v.plan_mode || "—"} · أُنشئ: ${v.created_at ? new Date(v.created_at).toLocaleString("ar-SA") : "—"}` +
+          (v.published_at ? ` · نُشر: ${new Date(v.published_at).toLocaleString("ar-SA")}` : "")
+      );
+      const summary = make("p", "", v.change_summary || "بدون ملخص.");
+      item.append(title, meta, summary);
+
+      const actions = make("div", "cp-admin-form");
+      const viewBtn = button("عرض المقررات", "cp-admin-button cp-admin-secondary");
+      viewBtn.addEventListener("click", () => loadPlanCourses(v.plan_version_id));
+      actions.append(viewBtn);
+
+      if (flexible && v.version_status === "draft" && !v.is_current) {
+        const publishBtn = button("نشر المسودة");
+        publishBtn.addEventListener("click", () => publishDraft(v.plan_version_id));
+        const cancelBtn = button("إلغاء المسودة", "cp-admin-button cp-admin-secondary");
+        cancelBtn.addEventListener("click", () => cancelDraft(v.plan_version_id));
+        actions.append(publishBtn, cancelBtn);
+      }
+
+      item.append(actions);
+      versionsList.append(item);
+    });
+  };
+
+  const loadPlanCourses = async (planVersionId) => {
+    selectedVersionId = planVersionId;
+    coursesBox.replaceChildren(make("p", "", "جارٍ تحميل المقررات..."));
+
+    const version = planVersions.find((v) => v.plan_version_id === planVersionId);
+    const groupNumber = selectedGroupNumber();
+    const canEdit =
+      isFlexibleGroup(groupNumber) &&
+      version &&
+      version.version_status === "draft" &&
+      !version.is_current;
+
+    const { data, error } = await supabase
+      .from("training_group_plan_courses")
+      .select("plan_course_entry_id, plan_version_id, course_id, semester, sort_order, credit_hours, courses(title)")
+      .eq("plan_version_id", planVersionId)
+      .order("semester", { ascending: true })
+      .order("sort_order", { ascending: true });
+
+    if (error) {
+      // fallback without embed if relationship name differs
+      const fallback = await supabase
+        .from("training_group_plan_courses")
+        .select("plan_course_entry_id, plan_version_id, course_id, semester, sort_order, credit_hours")
+        .eq("plan_version_id", planVersionId)
+        .order("semester", { ascending: true })
+        .order("sort_order", { ascending: true });
+      if (fallback.error) throw fallback.error;
+      planCourses = Array.isArray(fallback.data) ? fallback.data : [];
+    } else {
+      planCourses = Array.isArray(data) ? data : [];
+    }
+
+    // Enrich titles if missing
+    const missingIds = [
+      ...new Set(
+        planCourses
+          .filter((c) => !c.courses || !c.courses.title)
+          .map((c) => c.course_id)
+          .filter(Boolean)
+      )
+    ];
+    if (missingIds.length) {
+      const { data: titles, error: titlesError } = await supabase
+        .from("courses")
+        .select("course_id, title")
+        .in("course_id", missingIds);
+      if (!titlesError && titles) {
+        const map = new Map(titles.map((t) => [t.course_id, t.title]));
+        planCourses = planCourses.map((c) => ({
+          ...c,
+          courses: c.courses?.title ? c.courses : { title: map.get(c.course_id) || null }
+        }));
+      }
+    }
+
+    coursesBox.replaceChildren();
+    if (!planCourses.length) {
+      coursesBox.append(make("p", "", "لا توجد مقررات في هذا الإصدار."));
+      return;
+    }
+
+    const note = make(
+      "p",
+      "",
+      canEdit
+        ? "مسودة قابلة للتعديل: يمكن تغيير الفصل (1–10) والترتيب فقط. لا إضافة أو حذف مقررات ولا تغيير الساعات."
+        : "عرض فقط — لا تعديل على هذا الإصدار."
+    );
+    coursesBox.append(note);
+
+    const bySemester = new Map();
+    planCourses.forEach((c) => {
+      const s = Number(c.semester);
+      if (!bySemester.has(s)) bySemester.set(s, []);
+      bySemester.get(s).push(c);
+    });
+
+    [...bySemester.keys()].sort((a, b) => a - b).forEach((sem) => {
+      const block = make("article", "cp-admin-log-item");
+      block.append(make("h3", "", `الفصل الدراسي ${sem}`));
+      const rows = bySemester.get(sem) || [];
+      rows
+        .slice()
+        .sort((a, b) => Number(a.sort_order) - Number(b.sort_order))
+        .forEach((row, index) => {
+          const line = make("div", "cp-admin-form");
+          const title =
+            row.courses?.title ||
+            row.course_title ||
+            `مقرر ${String(row.course_id).slice(0, 8)}…`;
+          const info = make(
+            "p",
+            "",
+            `${row.sort_order}. ${title} — ${row.credit_hours} ساعة`
+          );
+          line.append(info);
+
+          if (canEdit) {
+            const semSelect = make("select");
+            for (let s = 1; s <= 10; s += 1) {
+              semSelect.append(new Option(`فصل ${s}`, String(s), false, s === Number(row.semester)));
+            }
+            const upBtn = button("↑", "cp-admin-button cp-admin-secondary");
+            const downBtn = button("↓", "cp-admin-button cp-admin-secondary");
+            upBtn.title = "تحريك لأعلى داخل الفصل";
+            downBtn.title = "تحريك لأسفل داخل الفصل";
+            upBtn.disabled = index === 0;
+            downBtn.disabled = index === rows.length - 1;
+
+            upBtn.addEventListener("click", () =>
+              reorderWithinSemester(row, -1)
+            );
+            downBtn.addEventListener("click", () =>
+              reorderWithinSemester(row, 1)
+            );
+            semSelect.addEventListener("change", () =>
+              moveCourseToSemester(row, Number(semSelect.value))
+            );
+
+            line.append(semSelect, upBtn, downBtn);
+          }
+
+          block.append(line);
+        });
+      coursesBox.append(block);
+    });
+  };
+
+  const nextTempSort = (semester, versionId, rows = planCourses) => {
+    const used = new Set(
+      rows
+        .filter((c) => c.plan_version_id === versionId && Number(c.semester) === Number(semester))
+        .map((c) => Number(c.sort_order))
+    );
+    for (let candidate = 1; candidate <= used.size + 1; candidate += 1) {
+      if (!used.has(candidate)) return candidate;
+    }
+    throw new Error("تعذر إيجاد رقم ترتيب مؤقت متاح في هذا الفصل.");
+  };
+
+  const updateCoursePlacement = async (entryId, semester, sortOrder) => {
+    const { data, error } = await supabase
+      .from("training_group_plan_courses")
+      .update({ semester, sort_order: sortOrder })
+      .eq("plan_course_entry_id", entryId)
+      .select("plan_course_entry_id, plan_version_id, semester, sort_order")
+      .single();
+    if (error) throw error;
+    if (!data) throw new Error("لم يتم تحديث سجل المقرر المطلوب.");
+    return data;
+  };
+
+  const reorderWithinSemester = async (row, direction) => {
+    if (plansBusy || !selectedVersionId) return;
+    const semester = Number(row.semester);
+    const peers = planCourses
+      .filter((c) => Number(c.semester) === semester)
+      .sort((a, b) => Number(a.sort_order) - Number(b.sort_order));
+    const idx = peers.findIndex((c) => c.plan_course_entry_id === row.plan_course_entry_id);
+    const swapWith = peers[idx + direction];
+    if (!swapWith) return;
+
+    const versionId = selectedVersionId;
+    const originalRowOrder = Number(row.sort_order);
+    const originalSwapOrder = Number(swapWith.sort_order);
+
+    plansBusy = true;
+    setPlansMessage("جارٍ إعادة الترتيب...");
+    try {
+      const temp = nextTempSort(semester, versionId);
+      await updateCoursePlacement(row.plan_course_entry_id, semester, temp);
+      await updateCoursePlacement(swapWith.plan_course_entry_id, semester, originalRowOrder);
+      await updateCoursePlacement(row.plan_course_entry_id, semester, originalSwapOrder);
+    } catch (error) {
+      const failure = error?.message || "تعذر إعادة الترتيب.";
+      let restored = false;
+      let recoveryError = null;
+
+      try {
+        const { data, error: readError } = await supabase
+          .from("training_group_plan_courses")
+          .select("plan_course_entry_id, plan_version_id, semester, sort_order")
+          .eq("plan_version_id", versionId)
+          .eq("semester", semester);
+        if (readError) throw readError;
+
+        const liveRows = Array.isArray(data) ? data : [];
+        const liveRow = liveRows.find((c) => c.plan_course_entry_id === row.plan_course_entry_id);
+        const liveSwap = liveRows.find((c) => c.plan_course_entry_id === swapWith.plan_course_entry_id);
+        if (!liveRow || !liveSwap) {
+          throw new Error("تعذر العثور على المقررين لاسترجاع الترتيب الأصلي.");
+        }
+
+        if (
+          Number(liveRow.sort_order) !== originalRowOrder ||
+          Number(liveSwap.sort_order) !== originalSwapOrder
+        ) {
+          const occupied = new Set(
+            liveRows.map((c) => Number(c.sort_order))
+          );
+          occupied.add(originalRowOrder);
+          occupied.add(originalSwapOrder);
+
+          let recoveryTemp = 1;
+          while (occupied.has(recoveryTemp)) recoveryTemp += 1;
+
+          await updateCoursePlacement(row.plan_course_entry_id, semester, recoveryTemp);
+          await updateCoursePlacement(swapWith.plan_course_entry_id, semester, originalSwapOrder);
+          await updateCoursePlacement(row.plan_course_entry_id, semester, originalRowOrder);
+        }
+        restored = true;
+      } catch (restoreError) {
+        recoveryError = restoreError;
+      }
+
+      try {
+        await loadPlanCourses(versionId);
+      } catch (reloadError) {
+        recoveryError = recoveryError || reloadError;
+      }
+
+      if (restored && !recoveryError) {
+        setPlansMessage(`${failure} تم استرجاع الترتيب السابق بنجاح.`, true);
+      } else {
+        setPlansMessage(
+          `${failure} تعذر تأكيد استرجاع الترتيب بالكامل. لا تنشر المسودة قبل تحديث الخطط ومراجعة ترتيب المقررات. ${recoveryError?.message || ""}`,
+          true
+        );
+      }
+      return;
+    } finally {
+      plansBusy = false;
+    }
+
+    setPlansMessage("تم تحديث الترتيب.");
+    try {
+      await loadPlanCourses(versionId);
+    } catch (error) {
+      setPlansMessage(
+        `تم حفظ الترتيب، لكن تعذر تحديث العرض: ${error?.message || "خطأ غير معروف"}`,
+        true
+      );
+    }
+  };
+
+  const moveCourseToSemester = async (row, newSemester) => {
+    if (plansBusy || !selectedVersionId) return;
+    if (newSemester === Number(row.semester)) return;
+    if (!Number.isInteger(newSemester) || newSemester < 1 || newSemester > 10) {
+      setPlansMessage("الفصل يجب أن يكون بين 1 و 10.", true);
+      return;
+    }
+
+    const versionId = selectedVersionId;
+    plansBusy = true;
+    setPlansMessage("جارٍ نقل المقرر إلى فصل آخر...");
+    try {
+      const targetSort = nextTempSort(newSemester, versionId);
+      await updateCoursePlacement(row.plan_course_entry_id, newSemester, targetSort);
+      setPlansMessage(`تم نقل المقرر إلى الفصل ${newSemester}.`);
+      try {
+        await loadPlanCourses(versionId);
+      } catch (reloadError) {
+        setPlansMessage(
+          `تم حفظ النقل، لكن تعذر تحديث العرض: ${reloadError?.message || "خطأ غير معروف"}`,
+          true
+        );
+      }
+    } catch (error) {
+      const failure = error?.message || "تعذر نقل المقرر.";
+      try {
+        await loadPlanCourses(versionId);
+        setPlansMessage(`${failure} تم تحديث العرض من قاعدة البيانات؛ راجع موضع المقرر.`, true);
+      } catch (reloadError) {
+        setPlansMessage(
+          `${failure} وتعذر تحديث العرض: ${reloadError?.message || "خطأ غير معروف"}`,
+          true
+        );
+      }
+    } finally {
+      plansBusy = false;
+    }
+  };
+
+  const createDraft = async () => {
+    if (plansBusy) return;
+    const groupNumber = selectedGroupNumber();
+    const pathId = pathSelect.value;
+    const summary = summaryInput.value.trim();
+    if (!groupNumber || !pathId) {
+      setPlansMessage("اختر القروب والمسار.", true);
+      return;
+    }
+    if (!isFlexibleGroup(groupNumber)) {
+      setPlansMessage("إنشاء المسودة متاح للمجموعات 6–13 فقط.", true);
+      return;
+    }
+    if (!summary) {
+      setPlansMessage("ملخص التغيير مطلوب.", true);
+      return;
+    }
+    plansBusy = true;
+    createDraftBtn.disabled = true;
+    setPlansMessage("جارٍ إنشاء المسودة...");
+    try {
+      const { data, error } = await supabase.rpc("create_training_group_plan_draft", {
+        p_group_number: groupNumber,
+        p_path_id: pathId,
+        p_change_summary: summary
+      });
+      if (error) throw error;
+      const row = Array.isArray(data) ? data[0] : data;
+      setPlansMessage(
+        `تم إنشاء المسودة رقم ${row?.new_version_number ?? "—"} بمقررات: ${row?.copied_course_count ?? "—"} وساعات: ${row?.copied_total_hours ?? "—"}.`
+      );
+      summaryInput.value = "";
+      await loadPlanVersions();
+      if (row?.new_plan_version_id) await loadPlanCourses(row.new_plan_version_id);
+    } catch (error) {
+      setPlansMessage(error?.message || "تعذر إنشاء المسودة.", true);
+    } finally {
+      plansBusy = false;
+      createDraftBtn.disabled = !isFlexibleGroup(selectedGroupNumber());
+    }
+  };
+
+  const publishDraft = async (planVersionId) => {
+    if (plansBusy) return;
+    const version = planVersions.find((v) => v.plan_version_id === planVersionId);
+    if (!version || version.plan_mode !== "flexible" || version.version_status !== "draft" || version.is_current) {
+      setPlansMessage("الإصدار المحدد ليس مسودة مرنة قابلة للنشر.", true);
+      return;
+    }
+    if (!version.based_on_version_id) {
+      setPlansMessage("لا يوجد إصدار مرجعي للمقارنة؛ تعذر عرض معاينة النشر.", true);
+      return;
+    }
+
+    plansBusy = true;
+    setPlansMessage("جارٍ إعداد معاينة النشر...");
+    try {
+      const [baseResult, draftResult] = await Promise.all([
+        supabase
+          .from("training_group_plan_courses")
+          .select("course_id, semester, sort_order, credit_hours")
+          .eq("plan_version_id", version.based_on_version_id),
+        supabase
+          .from("training_group_plan_courses")
+          .select("course_id, semester, sort_order, credit_hours")
+          .eq("plan_version_id", planVersionId)
+      ]);
+      if (baseResult.error) throw baseResult.error;
+      if (draftResult.error) throw draftResult.error;
+
+      const baseRows = Array.isArray(baseResult.data) ? baseResult.data : [];
+      const draftRows = Array.isArray(draftResult.data) ? draftResult.data : [];
+      const baseByCourse = new Map(baseRows.map((c) => [c.course_id, c]));
+      if (baseRows.length !== draftRows.length) {
+        throw new Error("قائمة المقررات في المسودة تختلف عن الإصدار المرجعي.");
+      }
+
+      const changed = [];
+      for (const draftCourse of draftRows) {
+        const before = baseByCourse.get(draftCourse.course_id);
+        if (!before || Number(before.credit_hours) !== Number(draftCourse.credit_hours)) {
+          throw new Error("تغيرت قائمة المقررات أو ساعاتها؛ لا يمكن نشر هذه المسودة.");
+        }
+        if (
+          Number(before.semester) !== Number(draftCourse.semester) ||
+          Number(before.sort_order) !== Number(draftCourse.sort_order)
+        ) {
+          changed.push({ before, after: draftCourse });
+        }
+      }
+
+      const courseIds = [...new Set(draftRows.map((c) => c.course_id))];
+      const titleMap = new Map();
+      if (courseIds.length) {
+        const { data: titles, error: titlesError } = await supabase
+          .from("courses")
+          .select("course_id, title")
+          .in("course_id", courseIds);
+        if (titlesError) throw titlesError;
+        (titles || []).forEach((course) => titleMap.set(course.course_id, course.title));
+      }
+
+      const previewLines = changed.map(({ before, after }) => {
+        const title = titleMap.get(after.course_id) || after.course_id;
+        return `• ${title}: قبل (الفصل ${before.semester}، الترتيب ${before.sort_order})؛ بعد (الفصل ${after.semester}، الترتيب ${after.sort_order})`;
+      });
+      const preview = changed.length
+        ? previewLines.join("\n")
+        : "لا توجد تغييرات في الفصول أو ترتيب المقررات.";
+      const prompt =
+        `معاينة قبل النشر — الإصدار ${version.version_number}\n` +
+        `المقررات: ${draftRows.length} · الساعات: ${draftRows.reduce((sum, c) => sum + Number(c.credit_hours || 0), 0)}\n\n` +
+        `${preview}\n\nهل تؤكد نشر هذه النسخة؟ ستصبح الحالية وتُستبدل النسخة السابقة.`;
+      if (!window.confirm(prompt)) return;
+
+      setPlansMessage("جارٍ نشر المسودة...");
+      const { data, error } = await supabase.rpc("publish_training_group_plan_draft", {
+        p_plan_version_id: planVersionId
+      });
+      if (error) throw error;
+      const result = Array.isArray(data) ? data[0] : data;
+      setPlansMessage(
+        `تم النشر. الإصدار ${result?.published_version_number ?? "—"} أصبح الحالي (المقررات: ${result?.published_course_count ?? "—"}).`
+      );
+      await loadPlanVersions();
+    } catch (error) {
+      setPlansMessage(error?.message || "تعذر إعداد المعاينة أو نشر المسودة.", true);
+    } finally {
+      plansBusy = false;
+    }
+  };
+
+  const cancelDraft = async (planVersionId) => {
+    if (plansBusy) return;
+    const reason = window.prompt("سبب إلغاء المسودة:");
+    if (reason === null) return;
+    if (!String(reason).trim()) {
+      setPlansMessage("سبب الإلغاء مطلوب.", true);
+      return;
+    }
+    plansBusy = true;
+    setPlansMessage("جارٍ إلغاء المسودة...");
+    try {
+      const { error } = await supabase.rpc("cancel_training_group_plan_draft", {
+        p_plan_version_id: planVersionId,
+        p_cancel_reason: String(reason).trim()
+      });
+      if (error) throw error;
+      setPlansMessage("تم إلغاء المسودة.");
+      await loadPlanVersions();
+      coursesBox.replaceChildren(make("p", "", "اختر إصدار خطة لعرض المقررات."));
+    } catch (error) {
+      setPlansMessage(error?.message || "تعذر إلغاء المسودة.", true);
+    } finally {
+      plansBusy = false;
+    }
+  };
+
+  const refreshPlansContext = async () => {
+    try {
+      if (!trainingGroups.length) await loadTrainingGroups();
+      await loadPlanVersions();
+      setPlansMessage("تم تحديث قائمة الخطط.");
+    } catch (error) {
+      setPlansMessage(error?.message || "تعذر تحميل الخطط.", true);
+    }
+  };
+
+  plansRefresh.addEventListener("click", refreshPlansContext);
+  createDraftBtn.addEventListener("click", createDraft);
+  groupSelect.addEventListener("change", () => {
+    const n = selectedGroupNumber();
+    createDraftBtn.disabled = !isFlexibleGroup(n);
+    draftForm.hidden = !isFlexibleGroup(n);
+    draftForm.hidden = !isFlexibleGroup(n);
+    loadPlanVersions().catch((error) =>
+      setPlansMessage(error?.message || "تعذر تحميل الإصدارات.", true)
+    );
+  });
+  pathSelect.addEventListener("change", () => {
+    loadPlanVersions().catch((error) =>
+      setPlansMessage(error?.message || "تعذر تحميل الإصدارات.", true)
+    );
+  });
+
+  const ensurePlansBootstrapped = async () => {
+    try {
+      if (!trainingGroups.length) await loadTrainingGroups();
+    } catch (error) {
+      setPlansMessage(error?.message || "تعذر تحميل المجموعات التدريبية.", true);
+    }
+  };
+
+
+  const pageDefinitions = [
+    { id: "overview", title: "الرئيسية ونظرة عامة", group: "الرئيسية", panels: [], description: "مركز متابعة المنظومة التعليمية. ستُعرض المؤشرات هنا بعد ربطها بمصادر البيانات الفعلية؛ لا تُعرض أرقام تجريبية." },
+    { id: "academic", title: "الهيكل الأكاديمي", group: "التشغيل الأكاديمي", panels: [academicSection, plansSection], description: "عرض الفصول الدراسية وخطط القروبات التدريبية." },
+    { id: "courses", title: "المقررات والشعب", group: "التشغيل الأكاديمي", panels: [], description: "إدارة المقررات والقروبات والتسجيلات وفق البيانات والعلاقات الحالية." },
+    { id: "schedules", title: "الجداول الدراسية والجلسات", group: "التشغيل الأكاديمي", panels: [sessionsSection], description: "إدارة الجلسات المجدولة الحالية. إدارة الجداول الأسبوعية ستضاف بعد اعتماد وتنفيذ بنيتها." },
+    { id: "assessments", title: "الواجبات والتقييمات", group: "التشغيل الأكاديمي", panels: [], description: "قسم مخصص للواجبات والتقييمات؛ لم تُنقل إليه وظائف بعد." },
+    { id: "free-courses", title: "الدورات والكورسات الحرة", group: "المسارات والمجتمع", panels: [], description: "إدارة الدورات الحرة بصورة مستقلة عن الهيكل الأكاديمي المنتظم." },
+    { id: "career", title: "المسارات المهنية والشهادات", group: "المسارات والمجتمع", panels: [], description: "إدارة المسارات المهنية والتحضير للشهادات." },
+    { id: "partners", title: "التدريب والشركاء", group: "المسارات والمجتمع", panels: [], description: "إدارة فرص التدريب والشراكات." },
+    { id: "users", title: "المستخدمون والصلاحيات", group: "الإدارة والحوكمة", panels: [], description: "إدارة الحسابات والأدوار والصلاحيات وفق ضوابط النظام." },
+    { id: "attendance", title: "الحضور والانضباط", group: "الإدارة والحوكمة", panels: [header, status, institution, coursesSection, summarySection, logSection, correctionSection], description: "إدارة سياسات الحضور وملخصات الغياب وسجل تغييرات السياسات وتصحيح سجلات الجلسات المكتملة." },
+    { id: "reports", title: "التقارير والجودة", group: "الإدارة والحوكمة", panels: [], description: "مركز التقارير ومتابعة الجودة؛ ستربط تقاريره بمصادر البيانات المعتمدة." },
+    { id: "settings", title: "الإعدادات والتكامل", group: "الإدارة والحوكمة", panels: [], description: "إعدادات المنصة والتكاملات وسجل الحوكمة." }
+  ];
+
+  const pages = new Map();
+  const groupOrder = ["الرئيسية", "التشغيل الأكاديمي", "المسارات والمجتمع", "الإدارة والحوكمة"];
+  for (const groupName of groupOrder) {
+    nav.append(make("p", "cp-admin-nav-group", groupName));
+    for (const definition of pageDefinitions.filter(item => item.group === groupName)) {
+      const navButton = button(definition.title, "cp-admin-nav-item");
+      navButton.dataset.adminPage = definition.id;
+      navButton.setAttribute("aria-controls", `cp-admin-page-${definition.id}`);
+      navButton.setAttribute("aria-current", "false");
+      nav.append(navButton);
+
+      const page = make("section", "cp-admin-page");
+      page.id = `cp-admin-page-${definition.id}`;
+      page.hidden = true;
+      page.setAttribute("aria-label", definition.title);
+      if (definition.panels.length) {
+        page.append(...definition.panels);
+      } else {
+        const placeholder = make("div", "cp-admin-placeholder");
+        placeholder.append(make("h2", "", definition.title), make("p", "", definition.description));
+        page.append(placeholder);
+      }
+      pages.set(definition.id, page);
+      content.append(page);
+    }
+  }
+
+  const showAdminPage = (pageId) => {
+    const definition = pageDefinitions.find(item => item.id === pageId);
+    if (!definition) return;
+    for (const [id, page] of pages) page.hidden = id !== pageId;
+    nav.querySelectorAll("[data-admin-page]").forEach(item => {
+      const active = item.dataset.adminPage === pageId;
+      item.setAttribute("aria-current", active ? "page" : "false");
+    });
+    pageTitle.textContent = definition.title;
+  };
+  nav.addEventListener("click", event => {
+    const target = event.target.closest("[data-admin-page]");
+    if (target) {
+      showAdminPage(target.dataset.adminPage);
+      if (target.dataset.adminPage === "academic") {
+        loadAcademicTerms();
+        ensurePlansBootstrapped();
+      }
+    }
+  });
+
+  sidebar.append(brand, nav);
+  shell.append(sidebar, content);
+  main.append(shell);
+  root.append(main);
+  showAdminPage("overview");
 
   let courses = [];
   let selectedPolicy = null;

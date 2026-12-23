@@ -86,6 +86,12 @@ async function startControlCenter() {
       document.querySelector(".control-layout")?.classList.add("student-layout");
     }
 
+    if (role === "admin") {
+      document.querySelector(".control-sidebar")?.setAttribute("hidden", "");
+      document.querySelector(".control-brand")?.setAttribute("hidden", "");
+      document.querySelector(".academy-link")?.setAttribute("hidden", "");
+      document.querySelector(".control-layout")?.classList.add("admin-layout");
+    }
     const loadModule = ROLE_MODULES[role];
 
     if (!loadModule) {
@@ -103,6 +109,16 @@ async function startControlCenter() {
     }
 
     await module.init({ supabase, root, role });
+
+    if (role === "admin") {
+      const adminTopbar = root.querySelector(".cp-admin-topbar");
+      const oldTopbar = document.querySelector(".control-topbar");
+      if (!adminTopbar || !logoutButton) {
+        throw new Error("Admin topbar or logout button not found.");
+      }
+      adminTopbar.append(logoutButton);
+      oldTopbar?.setAttribute("hidden", "");
+    }
     revealControlShell();
     root.setAttribute("aria-busy", "false");
   } catch (error) {
