@@ -1,4 +1,4 @@
-﻿const numberValue = (value) => {
+const numberValue = (value) => {
   if (value === "" || value === null || value === undefined) return null;
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : null;
@@ -1019,104 +1019,110 @@ export async function init({ supabase, root, role }) {
     });
   };
 
-  const nextTempSort = (semester, versionId, rows = planCourses) => {
-    const used = new Set(
-      rows
-        .filter((c) => c.plan_version_id === versionId && Number(c.semester) === Number(semester))
-        .map((c) => Number(c.sort_order))
-    );
-    for (let candidate = 1; candidate <= used.size + 1; candidate += 1) {
-      if (!used.has(candidate)) return candidate;
-    }
-    throw new Error("تعذر إيجاد رقم ترتيب مؤقت متاح في هذا الفصل.");
-  };
+  // ---- نقل المقررات وإعادة ترتيبها (مسودة فقط) ----
+  // يُحسب الوضع النهائي لكل فصل متأثر كاملًا (ترقيم متصل من 1 مع حفظ الترتيب النسبي)،
+  // ثم يُكتب كله في طلب واحد = معاملة واحدة. قيد (plan_version_id, semester, sort_order) مؤجَّل
+  // لنهاية الجملة (DEFERRABLE INITIALLY IMMEDIATE) فلا حاجة لأرقام مؤقتة ولا لتعارض وسيط،
+  // وإن فشل الطلب لا يُكتب شيء.
+  const sortBySortOrder = (list) =>
+    list.slice().sort((a, b) => Number(a.sort_order) - Number(b.sort_order));
 
-  const updateCoursePlacement = async (entryId, semester, sortOrder) => {
+  // يعيد صفوف الفصل بالترقيم المتصل 1..n (يحافظ على ترتيب القائمة الممرَّرة).
+  const renumberSemester = (list, semester) =>
+    list.map((c, i) => ({ ...c, semester: Number(semester), sort_order: i + 1 }));
+
+  // قراءة حيّة من القاعدة للفصول المعنية؛ لا نعتمد على planCourses المحمّلة قد تكون قديمة.
+  const readSemesterPlacements = async (versionId, semesters) => {
     const { data, error } = await supabase
       .from("training_group_plan_courses")
-      .update({ semester, sort_order: sortOrder })
-      .eq("plan_course_entry_id", entryId)
-      .select("plan_course_entry_id, plan_version_id, semester, sort_order")
-      .single();
+      .select("plan_course_entry_id, plan_version_id, course_id, semester, sort_order, credit_hours")
+      .eq("plan_version_id", versionId)
+      .in("semester", semesters);
     if (error) throw error;
-    if (!data) throw new Error("لم يتم تحديث سجل المقرر المطلوب.");
-    return data;
+    return Array.isArray(data) ? data : [];
+  };
+
+  // تحديث مواضع الصفوف الموجودة فقط. لا نرسل هوية المقرر أو الساعات أو إصدار الخطة،
+  // حتى لا نكتب فوق أي تعديل متزامن لهذه البيانات. إذا اختفى صف قبل الكتابة فسيفشل
+  // الإدراج الناقص بسبب أعمدة الجدول الإلزامية بدل إنشاء صف غير مكتمل.
+  const applyPlacements = async (rows) => {
+    if (!rows.length) return;
+    const payload = rows.map((c) => ({
+      plan_course_entry_id: c.plan_course_entry_id,
+      plan_version_id: c.plan_version_id,
+      course_id: c.course_id,
+      semester: c.semester,
+      sort_order: c.sort_order,
+      credit_hours: c.credit_hours
+    }));
+    const { error } = await supabase
+      .from("training_group_plan_courses")
+      .upsert(payload, { onConflict: "plan_course_entry_id" });
+    if (error) throw error;
+  };
+
+  // الصفوف التي تغيّر موضعها فقط.
+  const changedPlacements = (before, after) => {
+    const old = new Map(before.map((c) => [c.plan_course_entry_id, c]));
+    return after.filter((c) => {
+      const prev = old.get(c.plan_course_entry_id);
+      return !prev || Number(prev.semester) !== Number(c.semester) || Number(prev.sort_order) !== Number(c.sort_order);
+    });
+  };
+
+  // بعد أي فشل: هل بقيت الفصول كما كانت قبل المحاولة؟ (تأكيد فعلي من القاعدة)
+  const placementsUnchanged = async (versionId, semesters, snapshot) => {
+    if (!snapshot) return false;
+    const now = await readSemesterPlacements(versionId, semesters);
+    if (now.length !== snapshot.length) return false;
+    const was = new Map(snapshot.map((c) => [c.plan_course_entry_id, c]));
+    return now.every((c) => {
+      const prev = was.get(c.plan_course_entry_id);
+      return prev && Number(prev.semester) === Number(c.semester) && Number(prev.sort_order) === Number(c.sort_order);
+    });
   };
 
   const reorderWithinSemester = async (row, direction) => {
     if (plansBusy || !selectedVersionId) return;
     const semester = Number(row.semester);
-    const peers = planCourses
-      .filter((c) => Number(c.semester) === semester)
-      .sort((a, b) => Number(a.sort_order) - Number(b.sort_order));
-    const idx = peers.findIndex((c) => c.plan_course_entry_id === row.plan_course_entry_id);
-    const swapWith = peers[idx + direction];
-    if (!swapWith) return;
-
     const versionId = selectedVersionId;
-    const originalRowOrder = Number(row.sort_order);
-    const originalSwapOrder = Number(swapWith.sort_order);
 
     plansBusy = true;
     setPlansMessage("جارٍ إعادة الترتيب...");
+    let snapshot = null;
+    let wrote = false;
     try {
-      const temp = nextTempSort(semester, versionId);
-      await updateCoursePlacement(row.plan_course_entry_id, semester, temp);
-      await updateCoursePlacement(swapWith.plan_course_entry_id, semester, originalRowOrder);
-      await updateCoursePlacement(row.plan_course_entry_id, semester, originalSwapOrder);
+      snapshot = await readSemesterPlacements(versionId, [semester]);
+      const peers = sortBySortOrder(snapshot);
+      const idx = peers.findIndex((c) => c.plan_course_entry_id === row.plan_course_entry_id);
+      if (idx === -1) throw new Error("لم يعد المقرر موجودًا في هذا الفصل؛ حدّث الصفحة.");
+      const target = idx + direction;
+      if (target < 0 || target >= peers.length) {
+        setPlansMessage("لا يمكن تحريك المقرر أبعد من ذلك داخل الفصل.");
+        return;
+      }
+      [peers[idx], peers[target]] = [peers[target], peers[idx]];
+      await applyPlacements(changedPlacements(snapshot, renumberSemester(peers, semester)));
+      wrote = true;
     } catch (error) {
       const failure = error?.message || "تعذر إعادة الترتيب.";
-      let restored = false;
-      let recoveryError = null;
-
+      let intact = false;
+      let verifyError = null;
       try {
-        const { data, error: readError } = await supabase
-          .from("training_group_plan_courses")
-          .select("plan_course_entry_id, plan_version_id, semester, sort_order")
-          .eq("plan_version_id", versionId)
-          .eq("semester", semester);
-        if (readError) throw readError;
-
-        const liveRows = Array.isArray(data) ? data : [];
-        const liveRow = liveRows.find((c) => c.plan_course_entry_id === row.plan_course_entry_id);
-        const liveSwap = liveRows.find((c) => c.plan_course_entry_id === swapWith.plan_course_entry_id);
-        if (!liveRow || !liveSwap) {
-          throw new Error("تعذر العثور على المقررين لاسترجاع الترتيب الأصلي.");
-        }
-
-        if (
-          Number(liveRow.sort_order) !== originalRowOrder ||
-          Number(liveSwap.sort_order) !== originalSwapOrder
-        ) {
-          const occupied = new Set(
-            liveRows.map((c) => Number(c.sort_order))
-          );
-          occupied.add(originalRowOrder);
-          occupied.add(originalSwapOrder);
-
-          let recoveryTemp = 1;
-          while (occupied.has(recoveryTemp)) recoveryTemp += 1;
-
-          await updateCoursePlacement(row.plan_course_entry_id, semester, recoveryTemp);
-          await updateCoursePlacement(swapWith.plan_course_entry_id, semester, originalSwapOrder);
-          await updateCoursePlacement(row.plan_course_entry_id, semester, originalRowOrder);
-        }
-        restored = true;
-      } catch (restoreError) {
-        recoveryError = restoreError;
+        intact = await placementsUnchanged(versionId, [semester], snapshot);
+      } catch (e) {
+        verifyError = e;
       }
-
       try {
         await loadPlanCourses(versionId);
       } catch (reloadError) {
-        recoveryError = recoveryError || reloadError;
+        verifyError = verifyError || reloadError;
       }
-
-      if (restored && !recoveryError) {
-        setPlansMessage(`${failure} تم استرجاع الترتيب السابق بنجاح.`, true);
+      if (intact && !verifyError) {
+        setPlansMessage(`${failure} لم يُحفظ أي تغيير؛ الترتيب السابق كما هو.`, true);
       } else {
         setPlansMessage(
-          `${failure} تعذر تأكيد استرجاع الترتيب بالكامل. لا تنشر المسودة قبل تحديث الخطط ومراجعة ترتيب المقررات. ${recoveryError?.message || ""}`,
+          `${failure} تعذر تأكيد حالة الترتيب. لا تنشر المسودة قبل تحديث الخطط ومراجعة ترتيب المقررات. ${verifyError?.message || ""}`,
           true
         );
       }
@@ -1125,6 +1131,7 @@ export async function init({ supabase, root, role }) {
       plansBusy = false;
     }
 
+    if (!wrote) return;
     setPlansMessage("تم تحديث الترتيب.");
     try {
       await loadPlanCourses(versionId);
@@ -1145,11 +1152,23 @@ export async function init({ supabase, root, role }) {
     }
 
     const versionId = selectedVersionId;
+    const oldSemester = Number(row.semester);
     plansBusy = true;
     setPlansMessage("جارٍ نقل المقرر إلى فصل آخر...");
+    let snapshot = null;
     try {
-      const targetSort = nextTempSort(newSemester, versionId);
-      await updateCoursePlacement(row.plan_course_entry_id, newSemester, targetSort);
+      snapshot = await readSemesterPlacements(versionId, [oldSemester, newSemester]);
+      const moving = snapshot.find((c) => c.plan_course_entry_id === row.plan_course_entry_id);
+      if (!moving || Number(moving.semester) !== oldSemester) {
+        throw new Error("تغيّر فصل المقرر منذ آخر تحميل (ربما عُدّل من مكان آخر)؛ حدّث الصفحة.");
+      }
+      const source = sortBySortOrder(
+        snapshot.filter((c) => Number(c.semester) === oldSemester && c.plan_course_entry_id !== moving.plan_course_entry_id)
+      );
+      // المقرر المنقول يُضاف في نهاية الفصل المستهدف، وبقية مقرراته تحافظ على ترتيبها.
+      const target = [...sortBySortOrder(snapshot.filter((c) => Number(c.semester) === newSemester)), moving];
+      const after = [...renumberSemester(source, oldSemester), ...renumberSemester(target, newSemester)];
+      await applyPlacements(changedPlacements(snapshot, after));
       setPlansMessage(`تم نقل المقرر إلى الفصل ${newSemester}.`);
       try {
         await loadPlanCourses(versionId);
@@ -1161,9 +1180,20 @@ export async function init({ supabase, root, role }) {
       }
     } catch (error) {
       const failure = error?.message || "تعذر نقل المقرر.";
+      let intact = false;
+      try {
+        intact = await placementsUnchanged(versionId, [oldSemester, newSemester], snapshot);
+      } catch (_) {
+        intact = false;
+      }
       try {
         await loadPlanCourses(versionId);
-        setPlansMessage(`${failure} تم تحديث العرض من قاعدة البيانات؛ راجع موضع المقرر.`, true);
+        setPlansMessage(
+          intact
+            ? `${failure} لم يُحفظ أي تغيير؛ موضع المقرر كما كان.`
+            : `${failure} تم تحديث العرض من قاعدة البيانات؛ راجع موضع المقرر قبل النشر.`,
+          true
+        );
       } catch (reloadError) {
         setPlansMessage(
           `${failure} وتعذر تحديث العرض: ${reloadError?.message || "خطأ غير معروف"}`,
