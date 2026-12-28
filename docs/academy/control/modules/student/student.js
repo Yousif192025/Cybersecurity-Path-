@@ -1,7 +1,7 @@
 import { bindStudentDashboard } from "./dashboard.behavior.js";
 import { bindStudentNotifications } from "./notifications.js";
 
-const CSS_HREF = "/academy/control/modules/student/dashboard.css";
+const CSS_HREF = "/academy/control/modules/student/dashboard.css?v=20261228-1417";
 const PROFILE_FIELDS = [
   ["full_name", "الاسم الكامل"],
   ["phone", "رقم الهاتف"],
@@ -151,8 +151,15 @@ async function loadEnrollments(supabase, userId) {
   }));
 }
 function ensureStylesheet() {
-  if (document.querySelector("link[data-cp-student-dashboard-css]")) return;
-  const link = document.createElement("link");
+  let link = document.querySelector("link[data-cp-student-dashboard-css]");
+  if (link) {
+    if (link.getAttribute("href") !== CSS_HREF) {
+      link.href = CSS_HREF;
+    }
+    return;
+  }
+
+  link = document.createElement("link");
   link.rel = "stylesheet";
   link.href = CSS_HREF;
   link.dataset.cpStudentDashboardCss = "1";
@@ -184,6 +191,183 @@ function updateIdentity(root, profile, user, profileState) {
     if (small) small.textContent = profileState.learnerLabel;
   }
   return name;
+}
+function extractGroupNumber(groupName) {
+  if (!groupName) return null;
+  const normalized = String(groupName)
+    .replace(/[٠-٩]/g, digit => String("٠١٢٣٤٥٦٧٨٩".indexOf(digit)))
+    .trim();
+  const matches = normalized.match(/\d+/g);
+  if (!matches || matches.length !== 1) return null;
+  const number = Number(matches[0]);
+  return Number.isInteger(number) && number >= 1 && number <= 13 ? number : null;
+}
+
+function normalizeStudyMode(value) {
+  const mode = String(value || "").trim().toLowerCase()
+    .replace(/\u0640/g, "")
+    .replace(/\s+/g, " ");
+
+  if (["حضوري", "حضور", "onsite", "on-site", "in person", "in_person"].includes(mode)) {
+    return "حضوري";
+  }
+  if (["عن بعد", "عن بُعد", "اونلاين", "online", "remote", "distance"].includes(mode)) {
+    return "عن بعد";
+  }
+  return null;
+}
+
+async function loadStudentWeeklySchedule(supabase, profile, enrollments) {
+  const groupNumber = extractGroupNumber(profile?.group_name);
+  if (!groupNumber) {
+    throw new Error("تعذر تحديد رقم مجموعتك التدريبية من بيانات الملف الأكاديمي.");
+  }
+
+  const deliveryMode = normalizeStudyMode(profile?.study_mode);
+  if (!deliveryMode) {
+    throw new Error("تعذر تحديد نمط الدراسة من بيانات حسابك.");
+  }
+
+  const { data: groups, error: groupError } = await supabase
+    .from("training_groups")
+    .select("training_group_id,group_number,start_term_id")
+    .eq("group_number", groupNumber)
+    .limit(2);
+
+  if (groupError) throw groupError;
+
+  if (!groups || groups.length !== 1) {
+    throw new Error("لم يمكن تحديد مجموعة تدريبية واحدة مطابقة لحسابك.");
+  }
+
+  const group = groups[0];
+
+  if (!group.start_term_id) {
+    throw new Error("لا يوجد فصل دراسي مرتبط بمجموعتك التدريبية.");
+  }
+
+  const { data: schedules, error: schedulesError } = await supabase
+    .from("course_group_schedules")
+    .select("schedule_id,training_group_id,term_id,delivery_mode,version_number,status,effective_from,effective_to,title,notes,is_visible,created_at")
+    .eq("training_group_id", group.training_group_id)
+    .eq("term_id", group.start_term_id)
+    .eq("delivery_mode", deliveryMode)
+    .order("version_number", { ascending: false });
+
+  if (schedulesError) throw schedulesError;
+
+  const today = new Date();
+  const todayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+
+  const activeSchedule = (schedules || []).find(schedule =>
+    schedule.status === "active" &&
+    schedule.is_visible !== false &&
+    (!schedule.effective_from || schedule.effective_from <= todayKey) &&
+    (!schedule.effective_to || schedule.effective_to >= todayKey)
+  );
+
+  if (!activeSchedule) {
+    throw new Error("لا يوجد جدول أسبوعي نشط ومرئي وساري حاليًا لمجموعتك ونمط دراستك.");
+  }
+
+  const { data: slots, error: slotsError } = await supabase
+    .from("course_group_schedule_slots")
+    .select("slot_id,schedule_id,course_id,group_id,day_of_week,start_time,end_time,instructor_id,location,notes,sort_order")
+    .eq("schedule_id", activeSchedule.schedule_id)
+    .order("day_of_week", { ascending: true })
+    .order("start_time", { ascending: true });
+
+  if (slotsError) throw slotsError;
+
+  const courseIds = [...new Set((slots || []).map(slot => slot.course_id).filter(Boolean))];
+  let courseTitles = new Map();
+
+  if (courseIds.length) {
+    const { data: courses, error: coursesError } = await supabase
+      .from("courses")
+      .select("course_id,title")
+      .in("course_id", courseIds);
+
+    if (coursesError) throw coursesError;
+
+    courseTitles = new Map(
+      (courses || []).map(course => [String(course.course_id), course.title])
+    );
+  }
+
+  const visibleSlots = (slots || []).map(slot => ({
+    ...slot,
+    course_title: courseTitles.get(String(slot.course_id)) || "مقرر دون عنوان"
+  }));
+
+  return {
+    groupNumber,
+    deliveryMode,
+    schedule: activeSchedule,
+    slots: visibleSlots
+  };
+}
+function renderStudentWeeklySchedule(root, result, error) {
+  const view = root.querySelector('[data-view-panel="weekly-schedule"]');
+  if (!view) return;
+
+  const status = view.querySelector("[data-weekly-schedule-status]");
+  const grid = view.querySelector("[data-weekly-schedule-grid]");
+  const mode = view.querySelector("[data-weekly-schedule-mode]");
+  const version = view.querySelector("[data-weekly-schedule-version]");
+  const title = view.querySelector("[data-weekly-schedule-title]");
+
+  if (grid) grid.replaceChildren();
+
+  if (error || !result) {
+    if (status) status.textContent = error?.message || "تعذر تحميل الجدول الدراسي.";
+    if (mode) mode.textContent = "غير متاح";
+    return;
+  }
+
+  const dayNames = ["", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد"];
+  if (mode) mode.textContent = result.deliveryMode;
+  if (version) version.textContent = `الإصدار ${result.schedule.version_number}`;
+  if (title) title.textContent = result.schedule.title || `جدول المجموعة ${result.groupNumber}`;
+
+  if (!result.slots.length) {
+    if (status) status.textContent = "الجدول معتمد، لكن لا توجد حصص تطابق تسجيلاتك الحالية.";
+    return;
+  }
+
+  if (status) {
+    status.textContent = `المجموعة ${result.groupNumber} — ${result.deliveryMode} — الجدول المعتمد`;
+  }
+
+  const byDay = new Map();
+  result.slots.forEach(slot => {
+    const day = Number(slot.day_of_week);
+    if (!dayNames[day]) return;
+    if (!byDay.has(day)) byDay.set(day, []);
+    byDay.get(day).push(slot);
+  });
+
+  for (let day = 1; day <= 7; day++) {
+    const daySlots = byDay.get(day) || [];
+    const column = el("section", "weekly-day");
+    const heading = el("h3", "weekly-day-title", dayNames[day]);
+    column.append(heading);
+
+    if (!daySlots.length) {
+      column.append(el("p", "weekly-day-empty", "لا توجد حصص"));
+    } else {
+      daySlots.forEach(slot => {
+        const item = el("article", "weekly-slot");
+        item.append(el("strong", "weekly-slot-course", slot.course_title));
+        item.append(el("span", "weekly-slot-time",
+          `${String(slot.start_time || "").slice(0, 5)} – ${String(slot.end_time || "").slice(0, 5)}`));
+        if (slot.location) item.append(el("span", "weekly-slot-location", slot.location));
+        if (slot.notes) item.append(el("span", "weekly-slot-notes", slot.notes));
+        column.append(item);
+      });
+    }
+    grid.append(column);
+  }
 }
 async function loadStudentSessions(supabase, enrollments) {
   const courseIds = [...new Set(
@@ -659,11 +843,13 @@ export async function init({ supabase, root, role }) {
   const user = authData?.user;
   if (!user) throw new Error("لا توجد جلسة طالب نشطة.");
 
-  let profile = null, enrollments = [], sessions = [], attendanceRecords = [], attendanceSummaryRows = [], profileError = null, enrollmentError = null, sessionsError = null, attendanceError = null, summaryError = null;
+  let profile = null, enrollments = [], sessions = [], attendanceRecords = [], attendanceSummaryRows = [], weeklySchedule = null, weeklyScheduleError = null, profileError = null, enrollmentError = null, sessionsError = null, attendanceError = null, summaryError = null;
   try { profile = await loadProfile(supabase, user.id); }
   catch (error) { profileError = error; console.error("Student profile load failed:", error); }
   try { enrollments = await loadEnrollments(supabase, user.id); }
   catch (error) { enrollmentError = error; console.error("Student enrollments load failed:", error); }
+  try { weeklySchedule = await loadStudentWeeklySchedule(supabase, profile, enrollments); }
+  catch (error) { weeklyScheduleError = error; console.error("Student weekly schedule load failed:", error); }
   try { sessions = await loadStudentSessions(supabase, enrollments); }
   catch (error) { sessionsError = error; console.error("Student sessions load failed:", error); }
   try { attendanceRecords = await loadStudentAttendance(supabase, user.id); }
@@ -682,16 +868,21 @@ export async function init({ supabase, root, role }) {
   if (!response.ok) throw new Error("Failed to load student dashboard shell.");
   const shell = await response.text();
   root.innerHTML = shell;
+  renderStudentWeeklySchedule(root, weeklySchedule, weeklyScheduleError);
 
   const profileState = deriveProfileState(profile, profileError);
   updateIdentity(root, profile, user, profileState);
   setText(root, "#crumb-title", "نظرة عامة");
   updateOverview(root, profile, profileState, enrollments, profileError, enrollmentError);
   renderProfile(root, profile, user, profileError, profileState);
-  renderEnrollments(root, enrollments, enrollmentError);
   renderAttendanceSummary(root, sessions, attendanceRecords, sessionsError, attendanceError, attendanceSummaryRows, summaryError);
   bindStudentDashboard({ sessions, sessionsError });
   await bindStudentNotifications({ supabase, root, userId: user.id });
   wireLogout(supabase, root);
   root.dataset.cpStudentMounted = "1";
 }
+
+
+
+
+
