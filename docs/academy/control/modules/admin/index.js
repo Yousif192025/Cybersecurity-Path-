@@ -1438,6 +1438,11 @@ export async function init({ supabase, root, role }) {
   slotCourseField.append(make("span", "", "المقرر"));
   const slotCourseSelect = make("select");
   slotCourseField.append(slotCourseSelect);
+  const slotInstructorField = make("label", "cp-admin-field");
+  slotInstructorField.append(make("span", "", "المدرّس"));
+  const slotInstructorSelect = make("select");
+  slotInstructorSelect.append(new Option("اختر المدرّس", ""));
+  slotInstructorField.append(slotInstructorSelect);
   const slotDayField = make("label", "cp-admin-field");
   slotDayField.append(make("span", "", "يوم المحاضرة"));
   const slotDaySelect = make("select");
@@ -1449,7 +1454,7 @@ export async function init({ supabase, root, role }) {
   const slotNotesField = field("ملاحظات (اختياري)", "slot_notes", "", "text");
   const slotSave = button("حفظ الحصة"); slotSave.type = "submit";
   const slotCancel = button("إلغاء", "cp-admin-button cp-admin-button cp-admin-secondary");
-  slotForm.append(slotCourseField, slotDayField, slotStartField, slotEndField, slotLocationField, slotNotesField, slotSave, slotCancel);
+  slotForm.append(slotCourseField, slotInstructorField, slotDayField, slotStartField, slotEndField, slotLocationField, slotNotesField, slotSave, slotCancel);
   slotEditor.append(slotForm);
   schedulesSection.append(scheduleControls, scheduleCreateForm, scheduleMessage, schedulesList, slotEditor);
 
@@ -1457,7 +1462,9 @@ export async function init({ supabase, root, role }) {
   let currentSchedule = null;
   let scheduleCourses = [];
   let scheduleCourseGroups = new Map();
-  let editingSlotId = null;
+  let scheduleCourseInstructorIds = new Map();
+  let scheduleInstructorNames = new Map();
+  let editingSlotId = null; let editingSlotGroupId = null; let editingSlotCourseId = null;
   let schedulesInitialized = false;
   const scheduleSay = (message, isError=false) => {
     scheduleMessage.hidden = !message;
@@ -1465,9 +1472,10 @@ export async function init({ supabase, root, role }) {
     scheduleMessage.dataset.state = isError ? "error" : "success";
   };
   const selectedScheduleGroup = () => trainingGroups.find(g => g.training_group_id === scheduleGroupSelect.value);
-  const resetSlotEditor = () => { editingSlotId=null; slotForm.reset(); slotForm.elements.start_time.value="09:00"; slotForm.elements.end_time.value="10:00"; slotEditor.hidden=true; };
+  const resetSlotEditor = () => { editingSlotId=null; editingSlotGroupId=null; editingSlotCourseId=null; slotForm.reset(); slotForm.elements.start_time.value="09:00"; slotForm.elements.end_time.value="10:00"; slotEditor.hidden=true; };
   const loadScheduleCourses = async (group) => {
     scheduleCourses=[]; scheduleCourseGroups=new Map();
+    scheduleCourseInstructorIds=new Map(); scheduleInstructorNames=new Map();
     if (!group?.start_term_id) throw new Error("لا يوجد فصل دراسي مرتبط بهذه المجموعة.");
     const {data: versions,error: versionError}=await supabase.from("training_group_plan_versions")
       .select("plan_version_id,version_number,version_status,is_current")
@@ -1482,16 +1490,44 @@ export async function init({ supabase, root, role }) {
     const ids=[...new Set((planRows||[]).map(r=>r.course_id).filter(Boolean))];
     if(!ids.length) throw new Error("لا توجد مقررات في الخطة الحالية.");
     const [{data: coursesData,error: coursesError},{data: groupsData,error: groupsError}]=await Promise.all([
-      supabase.from("courses").select("course_id,title").in("course_id",ids),
-      supabase.from("course_groups").select("group_id,course_id,term_id,is_active").eq("term_id",group.start_term_id).in("course_id",ids)
+      supabase.from("courses").select("course_id,title,instructor_id").in("course_id",ids),
+      supabase.from("course_groups").select("group_id,course_id,term_id,is_active,instructor_id").eq("term_id",group.start_term_id).in("course_id",ids)
     ]);
     if(coursesError) throw coursesError; if(groupsError) throw groupsError;
     const titles=new Map((coursesData||[]).map(c=>[c.course_id,c.title]));
     scheduleCourses=planRows.map(r=>({...r,title:titles.get(r.course_id)||"مقرر دون عنوان"}));
-    (groupsData||[]).filter(g=>g.is_active!==false).forEach(g=>scheduleCourseGroups.set(g.course_id,g.group_id));
+
+    const addInstructor = (courseId, instructorId) => {
+      if (!courseId || !instructorId) return;
+      const assigned = scheduleCourseInstructorIds.get(courseId) || [];
+      if (!assigned.includes(instructorId)) assigned.push(instructorId);
+      scheduleCourseInstructorIds.set(courseId, assigned);
+    };
+    (coursesData||[]).forEach(c=>addInstructor(c.course_id,c.instructor_id));
+    (groupsData||[]).filter(g=>g.is_active!==false).forEach(g=>{
+      scheduleCourseGroups.set(g.course_id,g.group_id);
+      addInstructor(g.course_id,g.instructor_id);
+    });
+
+    const {data:profiles,error:profilesError}=await supabase.rpc("admin_list_instructors").order("full_name",{ascending:true});
+    if(profilesError) throw profilesError;
+    scheduleInstructorNames=new Map((profiles||[]).map(p=>[p.user_id,p.full_name||"مدرّس"]));
+
     slotCourseSelect.replaceChildren(new Option("اختر المقرر", ""));
     scheduleCourses.forEach(c=>slotCourseSelect.append(new Option(`${c.title} — ${c.credit_hours??""} ساعة`,c.course_id)));
   };
+  const refreshSlotInstructors = (courseId, selectedId = "") => {
+    const choices = [...scheduleInstructorNames.keys()];
+    if (selectedId && !choices.includes(selectedId)) choices.push(selectedId);
+    slotInstructorSelect.replaceChildren(new Option("اختر المدرّس", ""));
+    choices.forEach(id => slotInstructorSelect.append(
+      new Option(scheduleInstructorNames.get(id) || "المدرّس الحالي", id)
+    ));
+    slotInstructorSelect.value = selectedId || "";
+  };
+
+  slotCourseSelect.addEventListener("change", () => refreshSlotInstructors(slotCourseSelect.value));
+
   const loadSchedules = async () => {
     const group=selectedScheduleGroup();
     schedulesList.replaceChildren(); resetSlotEditor(); currentSchedule=null;
@@ -1538,7 +1574,7 @@ export async function init({ supabase, root, role }) {
       const course=scheduleCourses.find(c=>c.course_id===slot.course_id);
       const row=make("div","cp-admin-form");
       row.append(make("p","",`${days[slot.day_of_week]||slot.day_of_week} · ${slot.start_time}–${slot.end_time} · ${course?.title||"مقرر"}`));
-      const edit=button("تعديل","cp-admin-button cp-admin-secondary");edit.addEventListener("click",()=>{editingSlotId=slot.slot_id;slotCourseSelect.value=slot.course_id;slotDaySelect.value=String(slot.day_of_week);slotForm.elements.start_time.value=String(slot.start_time).slice(0,5);slotForm.elements.end_time.value=String(slot.end_time).slice(0,5);slotForm.elements.location.value=slot.location||"";slotForm.elements.slot_notes.value=slot.notes||"";slotEditor.hidden=false;slotEditor.scrollIntoView({behavior:"smooth",block:"nearest"});});
+      const edit=button("تعديل","cp-admin-button cp-admin-secondary");edit.addEventListener("click",()=>{editingSlotId=slot.slot_id;editingSlotGroupId=slot.group_id||null;editingSlotCourseId=slot.course_id;slotCourseSelect.value=slot.course_id;refreshSlotInstructors(slot.course_id,slot.instructor_id||"");slotDaySelect.value=String(slot.day_of_week);slotForm.elements.start_time.value=String(slot.start_time).slice(0,5);slotForm.elements.end_time.value=String(slot.end_time).slice(0,5);slotForm.elements.location.value=slot.location||"";slotForm.elements.slot_notes.value=slot.notes||"";slotEditor.hidden=false;slotEditor.scrollIntoView({behavior:"smooth",block:"nearest"});});
       const del=button("حذف الحصة","cp-admin-button cp-admin-secondary");del.addEventListener("click",async()=>{if(!window.confirm("حذف هذه الحصة؟"))return;try{const {error}=await supabase.from("course_group_schedule_slots").delete().eq("slot_id",slot.slot_id);if(error)throw error;scheduleSay("تم حذف الحصة.");await openSchedule(schedule);}catch(e){scheduleSay(e.message,true);}});
       row.append(edit,del);item.append(row);
     });
@@ -1552,12 +1588,12 @@ export async function init({ supabase, root, role }) {
   });
   slotForm.addEventListener("submit",async event=>{
     event.preventDefault();if(!currentSchedule){scheduleSay("اختر جدولاً أولاً.",true);return;}
-    const courseId=slotCourseSelect.value,groupId=scheduleCourseGroups.get(courseId);const start=slotForm.elements.start_time.value,end=slotForm.elements.end_time.value;
+    const courseId=slotCourseSelect.value,groupId=(editingSlotId && courseId===editingSlotCourseId)?editingSlotGroupId:scheduleCourseGroups.get(courseId);const start=slotForm.elements.start_time.value,end=slotForm.elements.end_time.value;
     if(!courseId||!groupId){scheduleSay("المقرر غير مرتبط بشعبة للمجموعة والفصل المحددين. تحقق من course_groups.",true);return;}
     if(!start||!end||start>=end){scheduleSay("وقت النهاية يجب أن يكون بعد وقت البداية.",true);return;}
     slotSave.disabled=true;
     const wasEditing=Boolean(editingSlotId);
-    try{const payload={schedule_id:currentSchedule.schedule_id,course_id:courseId,group_id:groupId,day_of_week:Number(slotDaySelect.value),start_time:start,end_time:end,location:slotForm.elements.location.value.trim()||null,notes:slotForm.elements.slot_notes.value.trim()||null};
+    try{const payload={schedule_id:currentSchedule.schedule_id,course_id:courseId,group_id:groupId,instructor_id:slotInstructorSelect.value||null,day_of_week:Number(slotDaySelect.value),start_time:start,end_time:end,location:slotForm.elements.location.value.trim()||null,notes:slotForm.elements.slot_notes.value.trim()||null};
       let result;if(editingSlotId)result=await supabase.from("course_group_schedule_slots").update(payload).eq("slot_id",editingSlotId);else result=await supabase.from("course_group_schedule_slots").insert(payload);
       if(result.error)throw result.error;resetSlotEditor();scheduleSay(wasEditing?"تم تعديل الحصة.":"تمت إضافة الحصة.");await openSchedule(currentSchedule);
     }catch(e){scheduleSay(e.message||"تعذر حفظ الحصة.",true);}finally{slotSave.disabled=false;}

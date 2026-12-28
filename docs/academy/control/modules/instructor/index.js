@@ -18,6 +18,15 @@ export async function init({ supabase, root, role }) {
     <section class="cp-instructor-shell" dir="rtl">
       <h2>إدارة الجلسات والحضور</h2>
 
+      <section id="cp-instructor-weekly-schedule" style="margin:20px 0;padding:18px;border:1px solid #ddd;border-radius:12px">
+        <h3>الجدول الدراسي</h3>
+        <label for="cp-instructor-schedule-group">عرض الجدول</label>
+        <select id="cp-instructor-schedule-group" style="display:block;width:100%;padding:10px;margin:8px 0 14px">
+          <option value="">جميع المجموعات</option>
+        </select>
+        <p id="cp-instructor-schedule-message" role="status" aria-live="polite">جارٍ تحميل الجدول...</p>
+        <div id="cp-instructor-schedule-list" style="overflow-x:auto"></div>
+      </section>
       <section style="margin:20px 0;padding:18px;border:1px solid #ddd;border-radius:12px">
         <h3>إنشاء جلسة تدريبية</h3>
         <form id="cp-session-form">
@@ -136,6 +145,9 @@ export async function init({ supabase, root, role }) {
   const summaryLoad = $("cp-sum-load");
   const summaryMessage = $("cp-sum-message");
   const summaryList = $("cp-sum-list");
+  const instructorScheduleGroup = $("cp-instructor-schedule-group");
+  const instructorScheduleMessage = $("cp-instructor-schedule-message");
+  const instructorScheduleList = $("cp-instructor-schedule-list");
 
   let roster = [];
   let attendanceBusy = false;
@@ -776,6 +788,192 @@ export async function init({ supabase, root, role }) {
     if (!course) groupSelect.disabled = true;
   }
 
+  async function loadInstructorSchedule() {
+    instructorScheduleMessage.textContent = "جارٍ تحميل الجدول الدراسي...";
+    instructorScheduleList.replaceChildren();
+
+    try {
+      const { data: slots, error: slotsError } = await supabase
+        .from("course_group_schedule_slots")
+        .select("slot_id,schedule_id,course_id,group_id,day_of_week,start_time,end_time,instructor_id,location,notes,sort_order")
+        .eq("instructor_id", user.id)
+        .order("day_of_week", { ascending: true })
+        .order("start_time", { ascending: true });
+
+      if (slotsError) throw slotsError;
+
+      const instructorSlots = slots || [];
+      if (!instructorSlots.length) {
+        instructorScheduleMessage.textContent = "لا توجد حصص منشورة مسندة إلى حسابك حاليًا.";
+        return;
+      }
+
+      const scheduleIds = [...new Set(instructorSlots.map(slot => slot.schedule_id).filter(Boolean))];
+
+      const { data: schedules, error: schedulesError } = await supabase
+        .from("course_group_schedules")
+        .select("schedule_id,training_group_id,term_id,delivery_mode,version_number,status,effective_from,effective_to,is_visible")
+        .in("schedule_id", scheduleIds)
+        .order("version_number", { ascending: false });
+
+      if (schedulesError) throw schedulesError;
+
+      const now = new Date();
+      const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+
+      const activeByKey = new Map();
+
+      for (const schedule of schedules || []) {
+        if (
+          schedule.status !== "active" ||
+          schedule.is_visible === false ||
+          (schedule.effective_from && schedule.effective_from > todayKey) ||
+          (schedule.effective_to && schedule.effective_to < todayKey)
+        ) continue;
+
+        const key = [
+          schedule.training_group_id,
+          schedule.term_id,
+          schedule.delivery_mode
+        ].join("|");
+
+        if (!activeByKey.has(key)) activeByKey.set(key, schedule);
+      }
+
+      const activeSchedules = [...activeByKey.values()];
+      if (!activeSchedules.length) {
+        instructorScheduleMessage.textContent = "لم نعثر على جدول نشط ومرئي وساري مرتبط بحصصك.";
+        return;
+      }
+
+      const scheduleById = new Map(
+        activeSchedules.map(schedule => [schedule.schedule_id, schedule])
+      );
+
+      const activeSlots = instructorSlots.filter(slot => scheduleById.has(slot.schedule_id));
+      if (!activeSlots.length) {
+        instructorScheduleMessage.textContent = "لا توجد حصص ضمن الجداول النشطة حاليًا.";
+        return;
+      }
+      const courseIdsForSchedule = [...new Set(activeSlots.map(slot => slot.course_id).filter(Boolean))];
+      const trainingGroupIds = [...new Set(
+        activeSlots.map(slot =>
+          activeSchedules.find(schedule => schedule.schedule_id === slot.schedule_id)?.training_group_id
+        ).filter(Boolean)
+      )];
+
+      const [courseResult, groupResult] = await Promise.all([
+        supabase.from("courses")
+          .select("course_id,title")
+          .in("course_id", courseIdsForSchedule),
+        supabase.from("training_groups")
+          .select("training_group_id,group_number")
+          .in("training_group_id", trainingGroupIds)
+      ]);
+
+      if (courseResult.error) throw courseResult.error;
+      if (groupResult.error) throw groupResult.error;
+
+      const courseTitles = new Map(
+        (courseResult.data || []).map(course => [course.course_id, course.title])
+      );
+      const groupNumbers = new Map(
+        (groupResult.data || []).map(group => [group.training_group_id, group.group_number])
+      );
+
+
+      const dayNames = {1:"الاثنين",2:"الثلاثاء",3:"الأربعاء",4:"الخميس",5:"الجمعة",6:"السبت",7:"الأحد"};
+      const modeNames = {
+        onsite: "حضوري",
+        online: "عن بُعد",
+        hybrid: "مدمج"
+      };
+
+      const groupIds = [...new Set(
+        activeSlots.map(slot => scheduleById.get(slot.schedule_id)?.training_group_id).filter(Boolean)
+      )];
+
+      instructorScheduleGroup.replaceChildren();
+      const allOption = document.createElement("option");
+      allOption.value = "";
+      allOption.textContent = "جميع المجموعات";
+      instructorScheduleGroup.appendChild(allOption);
+
+      for (const groupId of groupIds) {
+        const option = document.createElement("option");
+        option.value = groupId;
+        option.textContent = `المجموعة ${groupNumbers.get(groupId) ?? groupId.slice(0, 8)}`;
+        instructorScheduleGroup.appendChild(option);
+      }
+
+      function renderInstructorSchedule() {
+        const selectedGroup = instructorScheduleGroup.value;
+        const visibleSlots = activeSlots.filter(slot => {
+          const schedule = scheduleById.get(slot.schedule_id);
+          return !selectedGroup || schedule?.training_group_id === selectedGroup;
+        });
+
+        instructorScheduleList.replaceChildren();
+
+        if (!visibleSlots.length) {
+          instructorScheduleMessage.textContent = "لا توجد حصص لهذه المجموعة.";
+          return;
+        }
+
+        instructorScheduleMessage.textContent = `عدد الحصص: ${visibleSlots.length}`;
+
+        const table = document.createElement("table");
+        table.style.cssText = "width:100%;border-collapse:collapse;min-width:650px";
+
+        const headers = ["اليوم", "الوقت", "المقرر", "المجموعة", "نمط الدراسة", "القاعة / الموقع"];
+        const thead = document.createElement("thead");
+        const headRow = document.createElement("tr");
+
+        for (const heading of headers) {
+          const th = document.createElement("th");
+          th.textContent = heading;
+          th.style.cssText = "padding:10px;text-align:right;border-bottom:1px solid #ddd";
+          headRow.appendChild(th);
+        }
+
+        thead.appendChild(headRow);
+        table.appendChild(thead);
+
+        const tbody = document.createElement("tbody");
+
+        for (const slot of visibleSlots) {
+          const schedule = scheduleById.get(slot.schedule_id);
+          const groupId = schedule?.training_group_id;
+          const values = [
+            dayNames[parseInt(String(slot.day_of_week).trim(), 10)] ?? (String(slot.day_of_week) === "7" ? "الأحد" : slot.day_of_week),
+            `${String(slot.start_time || "").slice(0, 5)} – ${String(slot.end_time || "").slice(0, 5)}`,
+            courseTitles.get(slot.course_id) || "مقرر",
+            `المجموعة ${groupNumbers.get(groupId) ?? (groupId ? groupId.slice(0, 8) : "—")}`,
+            modeNames[schedule?.delivery_mode] || schedule?.delivery_mode || "—",
+            slot.location || "—"
+          ];
+
+          const row = document.createElement("tr");
+          for (const value of values) {
+            const td = document.createElement("td");
+            td.textContent = String(value);
+            td.style.cssText = "padding:10px;text-align:right;border-bottom:1px solid #eee";
+            row.appendChild(td);
+          }
+          tbody.appendChild(row);
+        }
+
+        table.appendChild(tbody);
+        instructorScheduleList.appendChild(table);
+      }
+
+      instructorScheduleGroup.addEventListener("change", renderInstructorSchedule);
+      renderInstructorSchedule();
+    } catch (error) {
+      console.error("Load instructor weekly schedule failed:", error);
+      instructorScheduleMessage.textContent = "تعذر تحميل الجدول الدراسي: " + (error.message || "خطأ غير معروف");
+    }
+  }
   async function loadAssignments() {
     let courseResult;
     let groupResult;
@@ -982,6 +1180,7 @@ export async function init({ supabase, root, role }) {
 
   try {
     await loadAssignments();
+    await loadInstructorSchedule();
 
     courseSelect.replaceChildren();
 
